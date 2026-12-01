@@ -925,36 +925,21 @@ button { font-family: var(--font-sans); }
 .pulse-stat-value-flame { color: var(--ember); }
 .pulse-stat-note { font-size: 10px; color: var(--text-tertiary); margin-top: 4px; min-height: 12px; line-height: 1.4; }
 
-/* ---- Progression row (Pulse). Monochrome: state is carried by fill, border and
-   weight — never colour. Ember stays on the flame, the streak number and today's
-   calendar ring only. ---- */
-.pulse-progress { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--glass-border); }
-.pulse-progress[hidden] { display: none; }
-.wk-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.wk-count { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 12.5px; font-weight: 600; color: var(--text-primary); }
-.wk-streak { font-size: 10.5px; color: var(--text-secondary); }
-.wk-pips { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 8px; }
-.wk-pip {
-  display: flex; align-items: center; justify-content: center;
-  height: 22px;
-  font-family: var(--font-mono); font-size: 9.5px; font-weight: 600;
-  color: var(--text-tertiary);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-sm);
-  background: transparent;
-}
-.wk-pip.is-on { background: var(--accent-strong); border-color: var(--accent-strong); color: var(--accent-ink); }
-.wk-pip.is-today { border-color: var(--glass-border-strong); color: var(--text-primary); }
-.wk-pip.is-today.is-on { color: var(--accent-ink); }
-.wk-pip.is-future { opacity: 0.45; }
-.wk-note { font-size: 10px; color: var(--text-tertiary); margin-top: 6px; min-height: 12px; line-height: 1.4; }
-.wk-note:empty { display: none; }
-.xp-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 10px; }
-.xp-level { font-size: 11px; font-weight: 600; color: var(--text-primary); }
-.xp-text { font-size: 10.5px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.xp-bar { height: 4px; margin-top: 6px; border-radius: var(--radius-pill); background: var(--glass-fill-hover); overflow: hidden; }
-.xp-fill { height: 100%; width: 0; background: var(--accent-strong); border-radius: inherit; transition: width var(--dur-motion) var(--ease); }
-@media (prefers-reduced-motion: reduce) { .xp-fill { transition: none; } }
+/* Weekly target + XP. Monochrome by rule: state is carried by fill and weight. */
+.pulse-progress { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--glass-border); }
+.pp-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.pp-strong { font-size: 12px; font-weight: 600; color: var(--text-primary); }
+.pp-muted { font-size: 11px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.pp-pips { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 7px 0 0; }
+.pp-pip { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 9px; color: var(--text-tertiary); }
+.pp-pip i { width: 100%; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.07); }
+.pp-pip.is-active i { background: var(--accent-strong); }
+.pp-pip.is-today { color: var(--text-primary); font-weight: 700; }
+.pp-pip.is-today:not(.is-active) i { box-shadow: inset 0 0 0 1px var(--text-secondary); }
+.pp-xp { margin-top: 10px; }
+.pp-bar { height: 4px; margin-top: 6px; border-radius: 2px; background: rgba(255, 255, 255, 0.07); overflow: hidden; }
+.pp-bar span { display: block; height: 100%; width: 0; background: var(--accent-strong); transition: width var(--dur-motion) var(--ease); }
+.pp-note { margin-top: 5px; font-size: 10.5px; color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .pulse-last-pushed { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--glass-border); }
 .plp-head { margin-bottom: 8px; }
