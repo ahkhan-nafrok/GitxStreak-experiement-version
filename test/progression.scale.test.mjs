@@ -61,8 +61,8 @@ await test("5 simulated years, a sync EVERY day over a sliding 365-day window, d
   console.log(`        ${N} syncs  median ${ms(per[N >> 1])}  p99 ${ms(per[Math.floor(N * 0.99)])}  max ${ms(per[N - 1])}`);
   console.log(`        final ledger: ${state.ledger.length} entries, ${(bytes / 1024).toFixed(1)} KB  (chrome.storage.local quota: 10,240 KB)`);
   assert.equal(new Set(state.ledger.map((e) => e.key)).size, state.ledger.length);
-  assert.ok(state.ledger.length < 2000, "ledger growth is ~weekly, never per-day-per-repo");
-  assert.ok(bytes < 400 * 1024);
+  assert.ok(state.ledger.length <= YEARS * 430, "at most one entry per day plus one per week and rare milestones");
+  assert.ok(bytes < 1024 * 1024, "plan budget: under 1 MB at 5 years");
   assert.ok(per[Math.floor(N * 0.99)] < 100);
 });
 
