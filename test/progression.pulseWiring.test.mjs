@@ -53,14 +53,14 @@ async function boot() {
 }
 const rendered = (w) => !w.el("pulse-calendar-wrap").hidden;
 
-await test("a fresh fetch stamps the cache with the viewer id and pays first-active-day (live tracking starts now)", async () => {
+await test("a fresh fetch stamps the cache with the viewer id and pays today's activity (live tracking starts now)", async () => {
   const calls = mock(body({ viewerId: "MDQ6VXNlcjE=" }));
   const w = await boot();
   await waitFor(() => w.store[PROGRESSION_KEY], "progression state");
   assert.equal(w.store[PULSE_CACHE_KEY].viewerId, "MDQ6VXNlcjE=");
   assert.equal(w.store[PROGRESSION_KEY].userId, "MDQ6VXNlcjE=");
   assert.equal(w.store[PROGRESSION_KEY].trackingStartKey, TODAY);
-  assert.deepEqual(w.store[PROGRESSION_KEY].ledger.map((e) => e.ruleId), ["first-active-day"]);
+  assert.deepEqual(w.store[PROGRESSION_KEY].ledger.map((e) => e.ruleId), ["active-day", "first-active-day"]);
   assert.equal(calls.graphql, 1, "identity rides on the existing GraphQL call — no extra requests");
 });
 
