@@ -11,19 +11,19 @@ const MON = "2026-11-23", TUE = "2026-11-24", WED = "2026-11-25", SUN = "2026-11
 const CFG = { weeklyTarget: 3, dailyEnabled: false, dailyEnabledSinceKey: null };
 const base = (over) => ({ dayMap: {}, todayKey: SUN, trackingStartKey: "2026-01-01", config: CFG, trackedRepoCount: 0, ...over });
 
-test("level curve: 100 for L1, 125 for L2, 150 for L3 ... boundaries are exact", () => {
-  assert.deepEqual(levelFromXp(0), { level: 1, xpIntoLevel: 0, xpForNext: 100, pct: 0, totalAtLevelStart: 0 });
-  assert.equal(levelFromXp(99).level, 1);
-  assert.equal(levelFromXp(100).level, 2);
-  assert.equal(levelFromXp(100).xpForNext, 125);
-  assert.equal(levelFromXp(224).level, 2);
-  assert.equal(levelFromXp(225).level, 3);
-  assert.equal(levelFromXp(225 + 150).level, 4);
+test("level curve: 50 for L1, 60 for L2, 70 for L3 ... boundaries are exact", () => {
+  assert.deepEqual(levelFromXp(0), { level: 1, xpIntoLevel: 0, xpForNext: 50, pct: 0, totalAtLevelStart: 0 });
+  assert.equal(levelFromXp(49).level, 1);
+  assert.equal(levelFromXp(50).level, 2);
+  assert.equal(levelFromXp(50).xpForNext, 60);
+  assert.equal(levelFromXp(109).level, 2);
+  assert.equal(levelFromXp(110).level, 3);
+  assert.equal(levelFromXp(110 + 70).level, 4);
 });
 
-test("level math is closed-form consistent: cumulative XP to reach level L = 100(L-1) + 12.5(L-1)(L-2)", () => {
+test("level math is closed-form consistent: cumulative XP to reach level L = 50(L-1) + 5(L-1)(L-2)", () => {
   for (let L = 1; L <= 60; L++) {
-    const need = 100 * (L - 1) + 12.5 * (L - 1) * (L - 2);
+    const need = 50 * (L - 1) + 5 * (L - 1) * (L - 2);
     assert.equal(levelFromXp(need).level, L, `at exactly ${need}`);
     if (need > 0) assert.equal(levelFromXp(need - 1).level, L - 1);
   }
@@ -31,7 +31,7 @@ test("level math is closed-form consistent: cumulative XP to reach level L = 100
 
 test("levelFromXp is robust to junk and honours a custom curve", () => {
   for (const bad of [-50, NaN, undefined, null, Infinity, "5"]) assert.equal(levelFromXp(bad).level, 1, String(bad));
-  assert.equal(levelFromXp(50, { base: 50, step: 0 }).level, 2);
+  assert.equal(levelFromXp(80, { base: 80, step: 0 }).level, 2);
   assert.ok(levelFromXp(1e9).level > 100);
 });
 
@@ -113,7 +113,7 @@ test("every candidate has a unique key, the current rules version, and an amount
   const on = { ...CFG, dailyEnabled: true, dailyEnabledSinceKey: "2026-10-01" };
   const a = deriveAwards(base({ dayMap: map, trackingStartKey: "2026-10-01", config: on, trackedRepoCount: 1, todayKey: "2026-11-15" }));
   assert.equal(new Set(a.map((x) => x.key)).size, a.length);
-  for (const x of a) { assert.equal(x.ruleVersion, RULES_VERSION); assert.equal(x.amount, RULES[x.ruleId].amount); }
+  for (const x of a) { assert.equal(x.ruleVersion, RULES_VERSION); assert.equal(x.amount, RULES[x.ruleId].amount, x.ruleId); } // target 3 = full weekly reward
 });
 
 test("explainAward gives a readable reason for every rule and survives an unknown (future) rule", () => {
@@ -128,7 +128,33 @@ test("explainAward gives a readable reason for every rule and survives an unknow
 test("balanceOf sums amounts and ignores junk entries", () => {
   assert.equal(balanceOf([{ amount: 5 }, { amount: 20 }, { amount: NaN }, null, {}]), 25);
   assert.equal(balanceOf(undefined), 0);
-  assert.equal(DEFAULT_CURVE.base, 100);
+  assert.deepEqual({ ...DEFAULT_CURVE }, { base: 50, step: 10 });
+});
+
+test("active-day pays once per distinct day, however many contributions it holds, never before tracking", () => {
+  const map = { "2026-11-22": { count: 4 }, [MON]: { count: 10 }, [TUE]: { count: 1 }, [WED]: { count: 0 } };
+  const a = deriveAwards(base({ dayMap: map, trackingStartKey: MON })).filter((x) => x.ruleId === "active-day");
+  assert.deepEqual(a.map((x) => [x.key, x.amount]), [[`active-day:${MON}`, 2], [`active-day:${TUE}`, 2]]);
+});
+
+test("a fully active week is capped at 7 active-day awards plus one weekly reward", () => {
+  const map = days(...Array.from({ length: 7 }, (_, i) => addDays(MON, i)));
+  const a = deriveAwards(base({ dayMap: map, trackingStartKey: MON }));
+  assert.equal(a.filter((x) => x.ruleId === "active-day").length, 7);
+  assert.equal(balanceOf(a.filter((x) => x.ruleId !== "first-active-day")), 34);
+});
+
+test("active-day honours ruleStart (a rule added after tracking began doesn't pay the past)", () => {
+  const a = deriveAwards(base({ dayMap: days(MON, TUE, WED), trackingStartKey: MON, ruleStart: { "active-day": WED } }));
+  assert.deepEqual(a.filter((x) => x.ruleId === "active-day").map((x) => x.occurredOn), [WED]);
+});
+
+test("weekly reward scales with the target and is capped at target 3", () => {
+  const map = days(...Array.from({ length: 7 }, (_, i) => addDays(MON, i)));
+  for (const [target, amount] of [[1, 7], [2, 13], [3, 20], [4, 20], [5, 20], [6, 20], [7, 20]]) {
+    const w = deriveAwards(base({ dayMap: map, trackingStartKey: MON, config: { ...CFG, weeklyTarget: target } })).filter((x) => x.ruleId === "weekly-target");
+    assert.deepEqual(w.map((x) => [x.amount, x.detail.target]), [[amount, target]], `target ${target}`);
+  }
 });
 
 console.log(`\n${passed} passed, ${failed} failed.`);
