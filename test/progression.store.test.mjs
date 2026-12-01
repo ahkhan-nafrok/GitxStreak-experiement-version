@@ -3,7 +3,7 @@
 // (day-by-day replay == one-shot), convergence under races, and never
 // overwriting data it cannot read.
 import assert from "node:assert/strict";
-import { createProgressionStore, PROGRESSION_KEY, CONFIG_KEY, MAX_LEDGER, validateState } from "../lib/progression/store.js";
+import { createProgressionStore, PROGRESSION_KEY, CONFIG_KEY, SEEN_KEY, MAX_LEDGER, validateState, normalizeConfig } from "../lib/progression/store.js";
 import { addDays } from "../lib/progression/dateKeys.js";
 import { makeAdapter, mulberry32, randomDayMap } from "./helpers/memoryAdapter.mjs";
 
@@ -35,7 +35,7 @@ await test("first sync creates state with trackingStart = today; a year of past 
 await test("today's activity on the first sync does count (live tracking starts today)", async () => {
   const s = createProgressionStore(makeAdapter());
   const r = await run(s, { dayMap: days(D0) });
-  assert.deepEqual(r.newAwards.map((x) => x.ruleId), ["first-active-day"]);
+  assert.deepEqual(r.newAwards.map((x) => x.ruleId), ["active-day", "first-active-day"]);
 });
 
 await test("syncing the same data again (polling, re-fetch, repeated Update clicks) pays nothing more", async () => {
@@ -118,7 +118,7 @@ await test("a corrupted state is NEVER overwritten (it may be recoverable); sync
 
 await test("config defaults: weekly target 3, daily streak OFF; setConfig clamps and tracks the enable date", async () => {
   const s = createProgressionStore(makeAdapter());
-  assert.deepEqual(await s.getConfig(), { weeklyTarget: 3, dailyEnabled: false, dailyEnabledSinceKey: null });
+  assert.deepEqual(await s.getConfig(), { weeklyTarget: 3, targetHistory: [], dailyEnabled: false, dailyEnabledSinceKey: null });
   assert.equal((await s.setConfig({ weeklyTarget: 99 }, { todayKey: D0 })).weeklyTarget, 7);
   assert.equal((await s.setConfig({ weeklyTarget: 0 }, { todayKey: D0 })).weeklyTarget, 1);
   const on = await s.setConfig({ dailyEnabled: true }, { todayKey: "2026-02-01" });
@@ -167,11 +167,11 @@ await test("snapshot: balance, level and streaks come from the ledger/data; work
   await run(s, { dayMap: {}, todayKey: D0 });
   await run(s, { dayMap: days(D0, addDays(D0, 1), t), todayKey: t });
   const snap = await s.snapshot({ dayMap: days(D0, addDays(D0, 1), t), todayKey: t });
-  assert.equal(snap.xp.balance, 25, "first-active-day 5 + weekly-target 20");
+  assert.equal(snap.xp.balance, 31, "first-active-day 5 + 3 active days x 2 + weekly-target 20");
   assert.equal(snap.xp.level, 1);
   assert.equal(snap.weekly.current, 1);
   assert.equal(snap.daily.enabled, false);
-  assert.equal(snap.recent.length, 2);
+  assert.equal(snap.recent.length, 5);
   assert.ok(snap.recent.every((e) => e.reason.length > 10));
 });
 
@@ -191,7 +191,7 @@ await test("personal bests survive: a streak that later leaves the data window o
   assert.equal(snap.weekly.current, 0);
 });
 
-await test("high-water is tracked per weekly target (a best at target=1 is not shown as a best at target=3)", async () => {
+await test("past weeks keep the target they had: raising it neither breaks nor re-judges an existing streak", async () => {
   const s = createProgressionStore(makeAdapter());
   const mons = [0, 7, 14, 21].map((n) => addDays(D0, n));
   const map = { [addDays(D0, -7)]: { count: 0 }, ...days(...mons) }; // 1 day per week for 4 weeks
@@ -201,7 +201,11 @@ await test("high-water is tracked per weekly target (a best at target=1 is not s
   await run(s, { dayMap: map, todayKey: t });
   assert.equal((await s.snapshot({ dayMap: map, todayKey: t })).weekly.longest, 4);
   await s.setConfig({ weeklyTarget: 3 }, { todayKey: t });
-  assert.equal((await s.snapshot({ dayMap: map, todayKey: t })).weekly.longest, 0);
+  const now = await s.snapshot({ dayMap: map, todayKey: t });
+  assert.deepEqual([now.week.target, now.weekly.longest], [1, 4], "still target 1 this week");
+  assert.deepEqual(now.pendingTarget, { fromKey: addDays(D0, 28), target: 3 });
+  const later = await s.snapshot({ dayMap: map, todayKey: addDays(D0, 30) });
+  assert.deepEqual([later.week.target, later.weekly.current], [3, 4], "weeks 1-4 are still judged at target 1");
 });
 
 await test("export/import round trip restores the exact ledger + config", async () => {
@@ -250,7 +254,9 @@ await test("the ledger stores rule ids, amounts and dates only — no repo names
   for (const e of a._store[PROGRESSION_KEY].ledger) {
     assert.deepEqual(Object.keys(e).sort(), ["amount", "awardedAt", "category", "detail", "key", "occurredOn", "ruleId", "ruleVersion"]);
   }
-  assert.deepEqual(Object.keys(a._store).sort(), [PROGRESSION_KEY].sort());
+  // The only other key a sync writes is the "already announced" marker: a timestamp, nothing about activity.
+  assert.deepEqual(Object.keys(a._store).sort(), [PROGRESSION_KEY, SEEN_KEY].sort());
+  assert.equal(typeof a._store[SEEN_KEY], "string");
 });
 
 await test("validateState enforces the ledger ceiling", () => {
@@ -258,6 +264,123 @@ await test("validateState enforces the ledger ceiling", () => {
   const entry = (i) => ({ key: `k${i}`, ruleId: "r", amount: 1, occurredOn: D0 });
   assert.equal(validateState({ ...base, ledger: Array.from({ length: MAX_LEDGER }, (_, i) => entry(i)) }), null);
   assert.match(validateState({ ...base, ledger: Array.from({ length: MAX_LEDGER + 1 }, (_, i) => entry(i)) }), /too large/);
+});
+
+// ---- weekly target changes (decision D-18) ----
+const W = (n, offsets) => offsets.map((o) => addDays(D0, n * 7 + o)); // days in week n after D0
+
+await test("lowering the target mid-way pays NOTHING for current or past weeks; it starts next Monday", async () => {
+  const s = createProgressionStore(makeAdapter());
+  const map = days(...W(0, [0]), ...W(1, [0]), ...W(2, [0]), ...W(3, [0]));
+  const t = addDays(D0, 22);
+  await run(s, { dayMap: {}, todayKey: D0 });
+  await run(s, { dayMap: map, todayKey: t });
+  await s.setConfig({ weeklyTarget: 1 }, { todayKey: t });
+  assert.deepEqual((await run(s, { dayMap: map, todayKey: t })).newAwards, []);
+  const after = await run(s, { dayMap: map, todayKey: addDays(D0, 27) });
+  assert.ok(after.newAwards.every((a) => a.ruleId === "active-day"));
+  const next = await run(s, { dayMap: { ...map, ...days(...W(4, [0])) }, todayKey: W(4, [0])[0] });
+  const weekly = next.newAwards.filter((a) => a.ruleId === "weekly-target");
+  assert.deepEqual(weekly.map((a) => [a.amount, a.detail.target]), [[7, 1]]);
+  assert.equal((await s.getState()).ledger.filter((e) => e.ruleId === "weekly-target").length, 1);
+});
+
+await test("changing back before Monday cancels the pending change", async () => {
+  const s = createProgressionStore(makeAdapter());
+  await run(s, { dayMap: {}, todayKey: D0 });
+  const t = addDays(D0, 9);
+  await s.setConfig({ weeklyTarget: 1 }, { todayKey: t });
+  const back = await s.setConfig({ weeklyTarget: 3 }, { todayKey: addDays(t, 1) });
+  assert.deepEqual([back.weeklyTarget, back.targetHistory], [3, []]);
+});
+
+await test("a clock that moved backwards can't leave a later pending change behind", async () => {
+  const s = createProgressionStore(makeAdapter());
+  await run(s, { dayMap: {}, todayKey: D0 });
+  await s.setConfig({ weeklyTarget: 1 }, { todayKey: addDays(D0, 16) }); // pending from week 3
+  const c = await s.setConfig({ weeklyTarget: 5 }, { todayKey: addDays(D0, 9) }); // clock now says week 1
+  assert.deepEqual(c.targetHistory.map((e) => [e.fromKey, e.target]), [["1970-01-05", 3], [addDays(D0, 14), 5]]);
+});
+
+await test("several changes keep every earlier week's target; a second change in a week replaces the pending one", async () => {
+  const s = createProgressionStore(makeAdapter());
+  await run(s, { dayMap: {}, todayKey: D0 });
+  await s.setConfig({ weeklyTarget: 5 }, { todayKey: addDays(D0, 2) });
+  await s.setConfig({ weeklyTarget: 2 }, { todayKey: addDays(D0, 3) });
+  const c = await s.setConfig({ weeklyTarget: 4 }, { todayKey: addDays(D0, 16) });
+  assert.deepEqual(c.targetHistory.map((e) => [e.fromKey, e.target]), [["1970-01-05", 3], [addDays(D0, 7), 2], [addDays(D0, 21), 4]]);
+});
+
+await test("before tracking starts, and on its first day, a target change applies at once (onboarding)", async () => {
+  const s = createProgressionStore(makeAdapter());
+  assert.deepEqual((await s.setConfig({ weeklyTarget: 2 }, { todayKey: D0 })).targetHistory, []);
+  await run(s, { dayMap: {}, todayKey: D0 });
+  const c = await s.setConfig({ weeklyTarget: 1 }, { todayKey: D0 });
+  assert.deepEqual([c.weeklyTarget, c.targetHistory], [1, []]);
+});
+
+await test("a damaged state still defers a target change", async () => {
+  const a = makeAdapter(); const s = createProgressionStore(a);
+  a._store[PROGRESSION_KEY] = { schemaVersion: 1 };
+  assert.equal((await s.setConfig({ weeklyTarget: 1 }, { todayKey: D0 })).targetHistory.length, 2);
+});
+
+await test("DETERMINISM across target changes: syncing daily == one sync at the end", async () => {
+  const full = randomDayMap(mulberry32(7), addDays(D0, 69), 70, 0.5, { addDays });
+  const trim = (today) => Object.fromEntries(Object.entries(full).filter(([k]) => k <= today));
+  const changes = new Map([[addDays(D0, 10), 1], [addDays(D0, 31), 5], [addDays(D0, 52), 2]]);
+  async function play(daily) {
+    const s = createProgressionStore(makeAdapter());
+    await run(s, { dayMap: trim(D0), todayKey: D0 });
+    for (let i = 1; i < 70; i++) {
+      const t = addDays(D0, i);
+      if (changes.has(t)) await s.setConfig({ weeklyTarget: changes.get(t) }, { todayKey: t });
+      if (daily || i === 69) await run(s, { dayMap: trim(t), todayKey: t });
+    }
+    return strip((await s.getState()).ledger).sort((a, b) => (a.key < b.key ? -1 : 1));
+  }
+  assert.deepEqual(await play(false), await play(true));
+});
+
+await test("normalizeConfig drops junk history entries and keeps weeklyTarget consistent with it", async () => {
+  const c = normalizeConfig({ weeklyTarget: 6, targetHistory: [
+    { fromKey: addDays(D0, 7), target: 2 }, { fromKey: "1970-01-05", target: 3 },
+    { fromKey: addDays(D0, 1), target: 1 }, { fromKey: D0, target: 9 }, null, "x",
+  ] });
+  assert.equal(c.weeklyTarget, 2);
+  assert.deepEqual(c.targetHistory.map((e) => e.target), [3, 2]);
+});
+
+// ---- upgrading a state written by rules v1 ----
+const v1State = () => ({
+  schemaVersion: 1, rulesVersion: 1, userId: "42", trackingStartKey: D0, createdAt: "x", preclaimed: [],
+  ledger: [{ key: "first-active-day", ruleId: "first-active-day", ruleVersion: 1, category: "consistency", amount: 5, occurredOn: D0, awardedAt: "x", detail: {} }],
+  highWater: { weekly: { 3: 8 }, daily: 18 },
+});
+
+await test("v1 -> v2: old entries untouched, active-day pays only from the upgrade day, weekly still pays", async () => {
+  const a = makeAdapter(); const s = createProgressionStore(a);
+  a._store[PROGRESSION_KEY] = v1State();
+  const map = days(...W(0, [0, 1, 2]), ...W(1, [0, 1]));
+  const upgrade = addDays(D0, 8);
+  const r = await run(s, { dayMap: map, todayKey: upgrade });
+  assert.equal(r.status, "ok");
+  assert.deepEqual(r.newAwards.map((x) => x.key), ["weekly-target:2026-W02", `active-day:${upgrade}`]);
+  const st = await s.getState();
+  assert.deepEqual(st.ledger[0], v1State().ledger[0]);
+  assert.deepEqual([st.rulesVersion, st.ruleStart], [2, { "active-day": upgrade }]);
+  assert.deepEqual(st.highWater, { weekly: { 3: 8 }, daily: 18 });
+  assert.deepEqual((await run(s, { dayMap: map, todayKey: addDays(upgrade, 1) })).newAwards, []);
+  assert.equal((await s.getState()).ruleStart["active-day"], upgrade, "the start date never moves");
+});
+
+await test("importing a v1 backup can't backfill the new rule; a bad ruleStart is rejected", async () => {
+  const s = createProgressionStore(makeAdapter());
+  await s.importData({ format: "gitstreak-progression", schemaVersion: 1, state: v1State(), config: {} });
+  const today = addDays(D0, 20);
+  const r = await run(s, { dayMap: days(...W(0, [1, 3]), today), todayKey: today });
+  assert.deepEqual(r.newAwards.map((x) => x.key), [`active-day:${today}`]);
+  assert.equal(validateState({ ...v1State(), ruleStart: { "active-day": "soon" } }), "invalid ruleStart");
 });
 
 // ---- concurrency ----
@@ -289,7 +412,8 @@ await test("CROSS-PROCESS race (two separate queues on the same storage, e.g. po
   const ledger = shared[PROGRESSION_KEY].ledger;
   assert.equal(new Set(ledger.map((e) => e.key)).size, ledger.length, "no duplicate keys");
   const keys = ledger.map((e) => e.key).sort();
-  assert.deepEqual(keys, ["first-active-day", "weekly-target:2026-W02", "weekly-target:2026-W03"].sort());
+  const activeDays = Object.keys(map).map((k) => `active-day:${k}`);
+  assert.deepEqual(keys, [...activeDays, "first-active-day", "weekly-target:2026-W02", "weekly-target:2026-W03"].sort());
 });
 
 await test("a config change racing a sync can't be lost (separate keys)", async () => {
