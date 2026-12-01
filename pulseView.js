@@ -23,6 +23,8 @@
 // popup.js listens for.
 import { ghGraphQL, getRecentlyPushedRepos, GitHubAuthError } from "./lib/github.js";
 import { syncProgressionFromPulse } from "./lib/progression/sync.js";
+import { createProgressionStore } from "./lib/progression/store.js";
+import { weekdayIndex } from "./lib/progression/dateKeys.js";
 import { chromeStorageAdapter } from "./lib/storageAdapter.js";
 import { getToken } from "./lib/tokenVault.js";
 import { setAuthFailed, ensureConnectionId, getConnectionId } from "./lib/authState.js";
@@ -45,6 +47,8 @@ import {
 
 const LAST_PUSHED_COUNT = 3;
 const SUCCESS_STATE_MS = 1600;
+const WEEKDAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
+const XP_TOAST_MS = 4000;
 const MONTH_NAMES = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
 export function initPulseView() {
@@ -66,6 +70,15 @@ export function initPulseView() {
   const lastUpdatedTextEl = document.getElementById("pulse-last-updated-text");
   const lastPushedEl = document.getElementById("pulse-last-pushed");
   const plpListEl = document.getElementById("plp-list");
+  const progressEl = document.getElementById("pulse-progress");
+  const weekCountEl = document.getElementById("pulse-week-count");
+  const weekStreakEl = document.getElementById("pulse-week-streak");
+  const weekPipsEl = document.getElementById("pulse-week-pips");
+  const weekNoteEl = document.getElementById("pulse-week-note");
+  const levelLabelEl = document.getElementById("pulse-level-label");
+  const xpTextEl = document.getElementById("pulse-xp-text");
+  const xpBarEl = document.getElementById("pulse-xp-bar");
+  const xpFillEl = document.getElementById("pulse-xp-fill");
 
   let successTimer = null;
 
@@ -251,6 +264,67 @@ export function initPulseView() {
     lastUpdatedTextEl.textContent = `Updated ${formatRelativeTime(fetchedAt)}`;
   }
 
+  // ---- progression row ---------------------------------------------------
+  // Renders progression.snapshot() and nothing else: every number below comes
+  // from the engines (invariant 20). It sits entirely outside Pulse's own
+  // render path — if it fails, the calendar and streak above are untouched.
+  let progGen = 0;
+
+  function hideProgress() {
+    progGen++; // an in-flight refreshProgression must not re-show it
+    progressEl.hidden = true;
+  }
+
+  function renderProgress(snap) {
+    const w = snap.week;
+    const todayIdx = weekdayIndex(todayDateKey());
+    progressEl.hidden = false;
+    weekCountEl.textContent = `${w.activeDays} / ${w.target} active days this week`;
+    const n = snap.weekly.current;
+    weekStreakEl.textContent = n > 0 ? `${n}${snap.weekly.truncated ? "+" : ""}-week streak` : "";
+    weekPipsEl.innerHTML = w.days
+      .map((on, i) => {
+        const cls = ["wk-pip", on ? "is-on" : "", i === todayIdx ? "is-today" : "", i > todayIdx ? "is-future" : ""];
+        return `<span class="${cls.filter(Boolean).join(" ")}">${WEEKDAY_LETTERS[i]}</span>`;
+      })
+      .join("");
+    weekPipsEl.setAttribute("aria-label", `${w.activeDays} of ${w.target} active days this week`);
+    weekNoteEl.textContent = snap.pendingTarget
+      ? `Target changes to ${snap.pendingTarget.target} next week.`
+      : w.met
+        ? "Weekly target met."
+        : "";
+    levelLabelEl.textContent = `Level ${snap.xp.level}`;
+    xpTextEl.textContent = `${snap.xp.xpIntoLevel} / ${snap.xp.xpForNext} XP`;
+    const pct = Math.max(0, Math.min(100, Math.round(snap.xp.pct * 100)));
+    xpFillEl.style.width = `${pct}%`;
+    xpBarEl.setAttribute("aria-valuenow", String(pct));
+  }
+
+  /** Shows the progression row for `cache`, then announces any award the person
+   * hasn't seen yet. `syncDone` lets a fresh fetch finish paying before we read.
+   * Never throws: failures are logged and Pulse is unaffected (invariant 19). */
+  async function refreshProgression(cache, syncDone = Promise.resolve()) {
+    const gen = ++progGen;
+    try {
+      await syncDone;
+      if (gen !== progGen) return;
+      const store = createProgressionStore(chromeStorageAdapter);
+      const snap = await store.snapshot({ dayMap: cache.dayMap || {}, todayKey: todayDateKey() });
+      if (gen !== progGen) return;
+      // Another account's progression (refused by sync) must not be shown as this one's.
+      if (!snap.initialized || !cache.viewerId || snap.ownerId !== cache.viewerId) {
+        progressEl.hidden = true;
+        return;
+      }
+      renderProgress(snap);
+      const news = await store.takeUnseen();
+      if (news.count > 0) showToast(`+${news.amount} XP — ${news.label}`, { duration: XP_TOAST_MS });
+    } catch (e) {
+      console.warn("GITSTREAK progression view:", e);
+    }
+  }
+
   function renderAll(cache) {
     calendarWrap.hidden = false;
     statsRow.hidden = false;
@@ -271,6 +345,7 @@ export function initPulseView() {
     legendEl.hidden = true;
     hideTooltip();
     statsRow.hidden = true;
+    hideProgress();
     lastPushedEl.hidden = true;
     lastUpdatedEl.hidden = true;
     gridEl.innerHTML = "";
@@ -318,8 +393,10 @@ export function initPulseView() {
     // or network call, so a failed fetch (expired token, offline, rate limit)
     // never blanks the UI (invariant 5). With no trusted cache, whatever the
     // DOM still holds belongs to a previous account — clear it.
-    if (cache) renderAll(cache);
-    else clearRendered();
+    if (cache) {
+      renderAll(cache);
+      refreshProgression(cache); // from what's on disk; no network, no waiting
+    } else clearRendered();
 
     const stale = isContributionCacheStale(cache) || (cache && !Array.isArray(cache.lastPushedRepos));
     if (!forceRefresh && !stale) {
@@ -373,9 +450,10 @@ export function initPulseView() {
       // Pay out any XP this fresh data justifies. Strictly fire-and-forget: it
       // reads only what was just fetched, and nothing it does (or fails to do)
       // may affect what Pulse shows.
-      syncProgressionFromPulse(chromeStorageAdapter, newCache).catch((e) => console.warn("GITSTREAK progression:", e));
+      const syncDone = syncProgressionFromPulse(chromeStorageAdapter, newCache).catch((e) => console.warn("GITSTREAK progression:", e));
 
       renderAll(newCache);
+      refreshProgression(newCache, syncDone);
       setStatus("");
       setUpdateBtnState("success");
       await setAuthFailed(chromeStorageAdapter, false);
