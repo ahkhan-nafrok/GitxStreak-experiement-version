@@ -100,6 +100,25 @@
         </div>
       </div>
 
+      <!-- Progression: this week's active days, weekly streak, level + XP. Rendered
+           from progression.snapshot() only (pulseView.renderProgress); hidden until
+           the first sync has created a progression state. Monochrome by design. -->
+      <div id="pulse-progress" class="pulse-progress" hidden>
+        <div class="wk-head">
+          <span id="pulse-week-count" class="wk-count">—</span>
+          <span id="pulse-week-streak" class="wk-streak"></span>
+        </div>
+        <div id="pulse-week-pips" class="wk-pips" role="img" aria-label="Active days this week"></div>
+        <div id="pulse-week-note" class="wk-note"></div>
+        <div class="xp-line">
+          <span id="pulse-level-label" class="xp-level">Level 1</span>
+          <span id="pulse-xp-text" class="xp-text mono"></span>
+        </div>
+        <div id="pulse-xp-bar" class="xp-bar" role="progressbar" aria-label="Progress to next level" aria-valuemin="0" aria-valuemax="100">
+          <div id="pulse-xp-fill" class="xp-fill"></div>
+        </div>
+      </div>
+
       <!-- Last Pushed: now a compact list of up to 3 repos (see
            pulseView.js renderLastPushed / lib/github.js
            getRecentlyPushedRepos) — each row is just an icon, the repo
