@@ -24,7 +24,7 @@ const ALL = [0, 1, 2, 3, 4, 5, 6];
 
 const personas = [
   persona("1 day/week", (_, r) => sample(1, ALL, r)),
-  persona("2 days/week", (_, r) => sawmple(2, ALL, r)),
+  persona("2 days/week", (_, r) => sample(2, ALL, r)),
   persona("1 day/week, target 1", (_, r) => sample(1, ALL, r), { target: 1 }),
   persona("2 days/week, target 2", (_, r) => sample(2, ALL, r), { target: 2 }),
   persona("3 days/week (the default target)", (_, r) => sample(3, ALL, r)),
