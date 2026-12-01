@@ -3,7 +3,7 @@
 // (day-by-day replay == one-shot), convergence under races, and never
 // overwriting data it cannot read.
 import assert from "node:assert/strict";
-import { createProgressionStore, PROGRESSION_KEY, CONFIG_KEY, SEEN_KEY, MAX_LEDGER, validateState, normalizeConfig } from "../lib/progression/store.js";
+import { createProgressionStore, PROGRESSION_KEY, CONFIG_KEY, MAX_LEDGER, validateState, normalizeConfig } from "../lib/progression/store.js";
 import { addDays } from "../lib/progression/dateKeys.js";
 import { makeAdapter, mulberry32, randomDayMap } from "./helpers/memoryAdapter.mjs";
 
@@ -254,9 +254,7 @@ await test("the ledger stores rule ids, amounts and dates only — no repo names
   for (const e of a._store[PROGRESSION_KEY].ledger) {
     assert.deepEqual(Object.keys(e).sort(), ["amount", "awardedAt", "category", "detail", "key", "occurredOn", "ruleId", "ruleVersion"]);
   }
-  // The only other key a sync writes is the "already announced" marker: a timestamp, nothing about activity.
-  assert.deepEqual(Object.keys(a._store).sort(), [PROGRESSION_KEY, SEEN_KEY].sort());
-  assert.equal(typeof a._store[SEEN_KEY], "string");
+  assert.deepEqual(Object.keys(a._store).sort(), [PROGRESSION_KEY].sort());
 });
 
 await test("validateState enforces the ledger ceiling", () => {
