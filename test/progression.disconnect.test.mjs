@@ -37,7 +37,7 @@ await test("disconnect wipes the token/cache but KEEPS XP, ledger and preference
   await a.set({ [PULSE_CACHE_KEY]: { connectionId: "x", dayMap: {} } });
   const paid = await syncProgressionFromPulse(a, cache("USER-A"));
   assert.equal(paid.status, "ok");
-  assert.equal(paid.newAwards.length, 1);
+  assert.equal(paid.newAwards.length, 2); // first-active-day + active-day
   const ledgerBefore = JSON.stringify(a._store[PROGRESSION_KEY]);
 
   await disconnect(a);
@@ -57,7 +57,7 @@ await test("reconnecting the SAME account continues the same ledger; no double p
   const again = await syncProgressionFromPulse(a, cache("USER-A"));
   assert.equal(again.status, "ok");
   assert.deepEqual(again.newAwards, []);
-  assert.equal(a._store[PROGRESSION_KEY].ledger.length, 1);
+  assert.equal(a._store[PROGRESSION_KEY].ledger.length, 2);
 });
 
 await test("connecting a DIFFERENT account can't pay into (or read) the previous account's XP", async () => {
