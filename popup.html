@@ -87,7 +87,7 @@
         <div class="pulse-stat">
           <div class="pulse-stat-label">
             <svg class="pulse-flame-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
-            Current Streak
+            Daily Streak
           </div>
           <div id="pulse-streak" class="pulse-stat-value pulse-stat-value-flame">—</div>
           <div id="pulse-streak-note" class="pulse-stat-note"></div>
@@ -100,23 +100,25 @@
         </div>
       </div>
 
-      <!-- Progression: this week's active days, weekly streak, level + XP. Rendered
-           from progression.snapshot() only (pulseView.renderProgress); hidden until
-           the first sync has created a progression state. Monochrome by design. -->
+      <!-- Weekly target, weekly streak and XP (pulseProgressView.js). Renders
+           engine output only, and stays monochrome. -->
       <div id="pulse-progress" class="pulse-progress" hidden>
-        <div class="wk-head">
-          <span id="pulse-week-count" class="wk-count">—</span>
-          <span id="pulse-week-streak" class="wk-streak"></span>
+        <div class="pp-row">
+          <span id="pulse-week-text" class="pp-strong"></span>
+          <span id="pulse-week-streak" class="pp-muted"></span>
         </div>
-        <div id="pulse-week-pips" class="wk-pips" role="img" aria-label="Active days this week"></div>
-        <div id="pulse-week-note" class="wk-note"></div>
-        <div class="xp-line">
-          <span id="pulse-level-label" class="xp-level">Level 1</span>
-          <span id="pulse-xp-text" class="xp-text mono"></span>
+        <div id="pulse-week-pips" class="pp-pips" role="img"></div>
+        <div id="pulse-xp" class="pp-xp" hidden>
+          <div class="pp-row">
+            <span id="pulse-level" class="pp-strong" title="A GITSTREAK level, not a skill rating"></span>
+            <span id="pulse-xp-text" class="pp-muted mono"></span>
+          </div>
+          <div id="pulse-xp-bar" class="pp-bar" role="progressbar" aria-label="XP towards the next level" aria-valuemin="0">
+            <span id="pulse-xp-fill"></span>
+          </div>
+          <div id="pulse-xp-last" class="pp-note"></div>
         </div>
-        <div id="pulse-xp-bar" class="xp-bar" role="progressbar" aria-label="Progress to next level" aria-valuemin="0" aria-valuemax="100">
-          <div id="pulse-xp-fill" class="xp-fill"></div>
-        </div>
+        <div id="pulse-xp-note" class="pp-note" hidden></div>
       </div>
 
       <!-- Last Pushed: now a compact list of up to 3 repos (see
