@@ -6,22 +6,50 @@ import { requestDeviceCode, checkTokenOnce } from "./lib/deviceFlow.js";
 import { createDeviceFlowRunner, ALARM_NAME } from "./lib/deviceFlowRunner.js";
 import { chromeStorageAdapter } from "./lib/storageAdapter.js";
 import { saveConnection } from "./lib/connection.js";
+import { getToken } from "./lib/tokenVault.js";
+import { ghGraphQL, getRecentlyPushedRepos } from "./lib/github.js";
+import { syncProgressionFromPulse } from "./lib/progression/sync.js";
+import { createRefreshRunner, createRefreshMessageHandler, armRefreshAlarm, REFRESH_ALARM } from "./lib/refreshRunner.js";
+
+// The ONE refresh path (Plan Phase 2): the alarm, startup, a fresh connection and
+// the popup all call this. The popup never fetches by itself.
+const refresh = createRefreshRunner({
+  adapter: chromeStorageAdapter,
+  getToken,
+  ghGraphQL,
+  getRecentlyPushedRepos,
+  syncProgression: syncProgressionFromPulse,
+});
+const handleRefreshMessage = createRefreshMessageHandler(refresh);
+
+const logFailure = (e) => console.error("GITSTREAK background:", e);
 
 const runner = createDeviceFlowRunner({
   storage: chrome.storage.local,
   alarms: chrome.alarms,
   requestDeviceCode,
   checkTokenOnce,
-  onSuccess: (token, { scopes }) => saveConnection(chromeStorageAdapter, token, { scopes }),
+  onSuccess: async (token, { scopes }) => {
+    await saveConnection(chromeStorageAdapter, token, { scopes });
+    refresh.run({ reason: "connected" }).catch(logFailure); // fill Pulse even if the popup was closed
+  },
   broadcast: (message) => {
     chrome.runtime.sendMessage(message).catch(() => {}); // no popup open is normal
   },
 });
 
-const logFailure = (e) => console.error("GITSTREAK background:", e);
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id) return false; // only our own extension pages
+
+  const pending = handleRefreshMessage(msg);
+  if (pending) {
+    pending.then(sendResponse).catch((e) => {
+      logFailure(e);
+      sendResponse({ status: "error", message: "Couldn't refresh — try again." });
+    });
+    return true; // async response
+  }
 
   switch (msg?.type) {
     case "gitstreak:start-device-flow":
@@ -49,7 +77,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === ALARM_NAME) runner.pollOnce().catch(logFailure);
+  else if (alarm.name === REFRESH_ALARM) refresh.run({ reason: "alarm" }).catch(logFailure);
 });
 
-chrome.runtime.onStartup.addListener(() => runner.resume().catch(logFailure));
-chrome.runtime.onInstalled.addListener(() => runner.resume().catch(logFailure));
+const arm = () => armRefreshAlarm(chrome.alarms).catch(logFailure);
+chrome.runtime.onStartup.addListener(() => {
+  runner.resume().catch(logFailure);
+  arm();
+  refresh.run({ reason: "startup" }).catch(logFailure); // honours the TTL: a no-op if data is recent
+});
+chrome.runtime.onInstalled.addListener(() => {
+  runner.resume().catch(logFailure);
+  arm();
+});
+arm(); // every worker start: the alarm may have been lost (idempotent)
