@@ -7,6 +7,7 @@
 // Run with: node test/progression.pulseWiring.test.mjs
 import assert from "node:assert/strict";
 import { setup, waitFor, jsonResponse } from "./helpers/fakeDom.mjs";
+import { attachWorker } from "./helpers/fakeWorker.mjs";
 
 if (!globalThis.crypto?.subtle || !globalThis.crypto?.randomUUID) globalThis.crypto = (await import("node:crypto")).webcrypto;
 
@@ -46,6 +47,7 @@ function mock(graphqlBody) {
 }
 async function boot() {
   const w = setup();
+  attachWorker(w); // the service worker, as the popup's refresh requests are answered there
   initToast();
   await saveConnection(adapter, "ghp_abcdefgh12345678", { scopes: ["read:user"] });
   initPulseView();
