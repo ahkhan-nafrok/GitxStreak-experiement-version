@@ -38,6 +38,7 @@ import { getToken } from "./lib/tokenVault.js";
 import { setAuthFailed, getGrantedScopes } from "./lib/authState.js";
 import { canReadPrivate } from "./lib/scopes.js";
 import { showToast } from "./toast.js";
+import { SYNC_PROGRESSION_MESSAGE } from "./lib/refreshRunner.js";
 
 const store = createProjectStore(chromeStorageAdapter);
 
@@ -276,6 +277,9 @@ export function initProjectsView() {
     // two racing adds still can't both win.
     if (await store.get(id)) throw new Error(`You're already tracking ${repoFullName}.`);
     await store.create(id, name, repoFullName);
+    // The worker pays any XP this unlocks right away (no network). Fire-and-forget:
+    // adding a project never waits on, or fails because of, progression.
+    try { Promise.resolve(chrome.runtime.sendMessage({ type: SYNC_PROGRESSION_MESSAGE })).catch(() => {}); } catch { /* no runtime: fine */ }
     return id;
   }
 
