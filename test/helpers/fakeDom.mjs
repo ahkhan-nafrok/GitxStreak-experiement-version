@@ -83,6 +83,9 @@ export function makeElement(id) {
     focus() {
       el.focused = true;
     },
+    click() {
+      return el.dispatch("click");
+    },
   };
   Object.defineProperty(el, "textContent", {
     get: () => text,
