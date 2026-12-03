@@ -61,6 +61,11 @@
            with the token input focused. -->
       <div id="pulse-token-prompt" class="empty-state" hidden>
         <p class="hint">Connect your GitHub account to see your contribution activity, streak, and recent pushes here.</p>
+        <ol class="pp-steps">
+          <li><b>Connect</b> read-only. Your token stays encrypted on this device.</li>
+          <li><b>Pick a weekly goal</b> in 20 seconds.</li>
+          <li><b>Earn XP</b> for the days you ship.</li>
+        </ol>
         <button id="pulse-token-cta" class="btn-primary pulse-token-cta" type="button">Connect GitHub</button>
       </div>
 
@@ -102,12 +107,40 @@
 
       <!-- Weekly target, weekly streak and XP (pulseProgressView.js). Renders
            engine output only, and stays monochrome. -->
+      <!-- First-run card (pulseOnboardingView.js): shown once, right after the first
+           sync; reused as "Edit goal". Monochrome like the rest. -->
+      <div id="pulse-onboarding" class="pp-onboard" hidden>
+        <div id="ob-title" class="pp-strong">You're connected</div>
+        <p id="ob-intro" class="pp-copy">XP starts today. Your past activity is yours, it just doesn't earn XP. An active day is any day with at least one GitHub contribution.</p>
+        <div class="pp-label">Weekly goal: active days per week</div>
+        <div class="pp-goal" role="group" aria-label="Active days per week">
+          <button id="ob-goal-1" class="pp-goal-btn" type="button" data-days="1">1</button>
+          <button id="ob-goal-2" class="pp-goal-btn" type="button" data-days="2">2</button>
+          <button id="ob-goal-3" class="pp-goal-btn" type="button" data-days="3">3</button>
+          <button id="ob-goal-4" class="pp-goal-btn" type="button" data-days="4">4</button>
+          <button id="ob-goal-5" class="pp-goal-btn" type="button" data-days="5">5</button>
+          <button id="ob-goal-6" class="pp-goal-btn" type="button" data-days="6">6</button>
+          <button id="ob-goal-7" class="pp-goal-btn" type="button" data-days="7">7</button>
+        </div>
+        <div id="ob-reward" class="pp-note pp-wrap"></div>
+        <label class="pp-check"><input id="ob-daily" type="checkbox" /><span>Also track a daily streak (weekends count)</span></label>
+        <div id="ob-error" class="pp-note" hidden></div>
+        <div class="pp-actions">
+          <button id="ob-start" class="btn-primary" type="button">Start tracking</button>
+          <button id="ob-cancel" class="pp-link" type="button" hidden>Cancel</button>
+        </div>
+      </div>
+
       <div id="pulse-progress" class="pulse-progress" hidden>
         <div class="pp-row">
           <span id="pulse-week-text" class="pp-strong"></span>
           <span id="pulse-week-streak" class="pp-muted"></span>
         </div>
         <div id="pulse-week-pips" class="pp-pips" role="img"></div>
+        <div class="pp-row pp-meta">
+          <span id="pulse-day-note" class="pp-note"></span>
+          <button id="pulse-goal-edit" class="pp-link" type="button">Edit goal</button>
+        </div>
         <div id="pulse-xp" class="pp-xp" hidden>
           <div class="pp-row">
             <span id="pulse-level" class="pp-strong" title="A GITSTREAK level, not a skill rating"></span>
