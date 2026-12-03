@@ -112,7 +112,7 @@
       <div id="pulse-onboarding" class="pp-onboard" hidden>
         <div id="ob-title" class="pp-strong">You're connected</div>
         <p id="ob-intro" class="pp-copy">XP starts today. Your past activity is yours, it just doesn't earn XP. An active day is any day with at least one GitHub contribution.</p>
-        <div class="pp-label">Weekly goal: active days per week</div>
+        <div id="ob-label" class="pp-label">Weekly goal: active days per week</div>
         <div class="pp-goal" role="group" aria-label="Active days per week">
           <button id="ob-goal-1" class="pp-goal-btn" type="button" data-days="1">1</button>
           <button id="ob-goal-2" class="pp-goal-btn" type="button" data-days="2">2</button>
@@ -315,6 +315,55 @@
            while disconnected or when the scopes are unknown (fine-grained
            tokens, installs from before scopes were recorded). -->
       <p id="settings-access-note" class="hint settings-access-note" hidden></p>
+    </div>
+
+    <!-- Progression (settingsProgressionView.js): goal, daily streak, backup, reset. -->
+    <div id="settings-progress-card" class="glass-card settings-progress">
+      <h3>Progression</h3>
+      <p id="sp-summary" class="hint"></p>
+
+      <div id="sp-mismatch" class="sp-callout" hidden>
+        <p class="hint">The XP saved on this device belongs to a different GitHub account, so it isn't shown or added to.</p>
+        <button id="sp-fresh-btn" class="btn-ghost" type="button">Start fresh for this account</button>
+      </div>
+
+      <div class="sp-row">
+        <div class="sp-row-text">
+          <div class="sp-label">Weekly goal</div>
+          <p class="hint">Active days per week. An active day is any day (UTC) with at least one GitHub contribution. A change starts next Monday.</p>
+        </div>
+        <div class="sp-stepper" role="group" aria-label="Weekly goal in active days">
+          <button id="sp-goal-dec" class="sp-step" type="button" aria-label="Fewer active days">&minus;</button>
+          <span id="sp-goal-value" class="sp-step-value" aria-live="polite">3</span>
+          <button id="sp-goal-inc" class="sp-step" type="button" aria-label="More active days">+</button>
+        </div>
+      </div>
+      <p id="sp-goal-note" class="hint" hidden></p>
+
+      <label class="check-row" for="sp-daily">
+        <input id="sp-daily" type="checkbox" />
+        <span>Also track a daily streak</span>
+      </label>
+      <p id="sp-daily-help" class="hint">Pays XP for every 7-day run, weekends included. Turning it on starts counting today; days before that never pay.</p>
+
+      <div class="settings-btn-row">
+        <button id="sp-export-btn" class="btn-ghost" type="button">Export backup</button>
+        <button id="sp-import-btn" class="btn-ghost" type="button">Import backup</button>
+      </div>
+      <input id="sp-import-input" type="file" accept="application/json,.json" hidden />
+      <a id="sp-export-link" download="gitstreak-progression.json" hidden></a>
+      <div id="sp-message" class="status" hidden></div>
+
+      <details id="sp-reset-box" class="sp-reset">
+        <summary>Reset progression</summary>
+        <p class="hint">Deletes your XP, level and streak records on this device. Your goal and settings are kept. Type RESET to confirm.</p>
+        <div class="settings-btn-row">
+          <input id="sp-reset-input" type="text" autocomplete="off" spellcheck="false" aria-label="Type RESET to confirm" />
+          <button id="sp-reset-btn" class="btn-ghost" type="button" disabled>Reset</button>
+        </div>
+      </details>
+
+      <p id="sp-about" class="hint"></p>
     </div>
 
     <div class="glass-card settings-security-note">
