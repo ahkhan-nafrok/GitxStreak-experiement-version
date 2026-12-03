@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { mock } from "node:test";
 import { setup, settle, jsonResponse } from "./helpers/fakeDom.mjs";
+import { attachWorker } from "./helpers/fakeWorker.mjs";
 
 if (!globalThis.crypto?.subtle || !globalThis.crypto?.randomUUID) globalThis.crypto = (await import("node:crypto")).webcrypto;
 
@@ -13,7 +14,7 @@ const { chromeStorageAdapter: adapter } = await import("../lib/storageAdapter.js
 const { saveConnection, disconnect } = await import("../lib/connection.js");
 const { getConnectionId } = await import("../lib/authState.js");
 const { PULSE_CACHE_KEY } = await import("../lib/accountData.js");
-const { createProgressionStore, PROGRESSION_KEY, SEEN_KEY } = await import("../lib/progression/store.js");
+const { createProgressionStore, PROGRESSION_KEY, SEEN_KEY, CONFIG_KEY } = await import("../lib/progression/store.js");
 
 let passed = 0, failed = 0;
 async function test(name, fn) {
@@ -38,11 +39,14 @@ function mockGitHub({ id = "u1" } = {}) {
     return jsonResponse({ data: { viewer: { id, contributionsCollection: { contributionCalendar: { weeks: [{ contributionDays }] } } } } });
   };
 }
-async function boot({ seed, before } = {}) {
+async function boot({ seed, before, fresh = false } = {}) {
   await settle(150); // let the previous test's view finish its async work before the world is replaced
   const w = setup();
+  attachWorker(w);
   initToast();
   await saveConnection(adapter, "ghp_abcdefgh12345678", { scopes: ["read:user"] });
+  // An established install (onboarding long done) unless a test asks for a genuine first run.
+  if (!fresh) await adapter.set({ [CONFIG_KEY]: { onboarded: true } });
   if (seed) await adapter.set({ [PULSE_CACHE_KEY]: { connectionId: await getConnectionId(adapter), ...seed } });
   if (before) await before(w);
   initPulseView();
@@ -72,6 +76,7 @@ await test("an award is announced once: reopening the popup shows XP but no toas
   await ready(first);
   const kept = structuredClone(first.store);
   const w = setup();
+  attachWorker(w);
   initToast();
   Object.assign(w.store, kept);
   await saveConnection(adapter, "ghp_abcdefgh12345678");
