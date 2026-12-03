@@ -158,7 +158,8 @@ await test("Edit goal: opens the same card (no welcome text, Cancel visible), sa
   await waitFor(() => cardOpen(w), "edit card");
   assert.equal(cardOpen(w), true);
   assert.equal(progressShown(w), false);
-  assert.equal(w.el("ob-title").textContent, "Weekly goal");
+  assert.equal(w.el("ob-title").textContent, "Edit weekly goal");
+  assert.equal(w.el("ob-label").textContent, "Active days per week; a change starts next Monday");
   assert.equal(w.el("ob-intro").hidden, true);
   assert.equal(w.el("ob-start").textContent, "Save");
   assert.equal(w.el("ob-cancel").hidden, false);
