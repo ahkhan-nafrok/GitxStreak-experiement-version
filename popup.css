@@ -963,6 +963,25 @@ button { font-family: var(--font-sans); }
 .pp-steps { margin: 4px 0 6px; padding-left: 18px; text-align: left; font-size: 11px; line-height: 1.55; color: var(--text-secondary); }
 .pp-steps b { color: var(--text-primary); font-weight: 600; }
 
+/* Settings → Progression */
+.settings-progress h3 { font-size: 13px; font-weight: 600; margin: 0 0 6px; }
+.settings-progress .check-row { margin-top: 14px; }
+.settings-progress .hint { margin-top: 4px; }
+.sp-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 14px; }
+.sp-row-text { min-width: 0; }
+.sp-label { font-size: 12px; font-weight: 600; color: var(--text-primary); }
+.sp-stepper { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.sp-step { width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--glass-border); background: transparent; color: var(--text-primary); font-size: 15px; line-height: 1; cursor: pointer; }
+.sp-step:hover:not(:disabled) { border-color: var(--glass-border-strong); }
+.sp-step:disabled { opacity: 0.35; cursor: not-allowed; }
+.sp-step-value { min-width: 26px; text-align: center; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sp-callout { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--glass-border-strong); border-radius: var(--radius-md); }
+.sp-callout .btn-ghost { margin-top: 8px; width: 100%; }
+.settings-progress .settings-btn-row { margin-top: 14px; }
+.sp-reset { margin-top: 14px; font-size: 11.5px; color: var(--text-secondary); }
+.sp-reset summary { cursor: pointer; }
+.sp-reset input[type="text"] { flex: 1; min-width: 0; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--glass-border); background: transparent; color: var(--text-primary); font: inherit; }
+
 .pulse-last-pushed { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--glass-border); }
 .plp-head { margin-bottom: 8px; }
 .plp-label {
