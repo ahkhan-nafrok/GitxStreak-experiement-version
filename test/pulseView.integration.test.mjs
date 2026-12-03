@@ -14,6 +14,7 @@ process.env.TZ = "Pacific/Honolulu";
 import assert from "node:assert/strict";
 import { mock } from "node:test";
 import { setup, waitFor, settle, jsonResponse } from "./helpers/fakeDom.mjs";
+import { attachWorker } from "./helpers/fakeWorker.mjs";
 
 if (!globalThis.crypto?.subtle || !globalThis.crypto?.randomUUID) globalThis.crypto = (await import("node:crypto")).webcrypto;
 
@@ -66,6 +67,7 @@ const deferred = () => { let resolve, reject; const promise = new Promise((a, b)
 
 async function boot({ connected = true, scopes = ["read:user"], seedCache, init = true } = {}) {
   const w = setup();
+  attachWorker(w); // the service worker, as the popup's refresh requests are answered there
   initToast();
   w.watch("gitstreak:auth-changed");
   if (connected) await saveConnection(adapter, "ghp_abcdefgh12345678", { scopes });
@@ -76,6 +78,8 @@ async function boot({ connected = true, scopes = ["read:user"], seedCache, init 
 const rendered = (w) => !w.el("pulse-calendar-wrap").hidden;
 const cacheOnDisk = (w) => w.store[PULSE_CACHE_KEY];
 
+// Fetched a minute before the pinned clock: inside the popup-open TTL, so it is "fresh".
+const RECENT = new Date(NOW - 60_000).toISOString();
 const STALE_SEED = { asOfDateKey: "2026-07-01", dayMap: { "2026-07-14": { count: 1 } }, grid: [[{ date: "2026-07-14", contributed: true }, null, null, null, null, null, null]], lastPushedRepos: [{ fullName: "me/cached-repo", isPrivate: false, pushedAt: "2026-07-01T00:00:00Z" }], fetchedAt: "2026-07-01T00:00:00Z" };
 
 // ---------------------------------------------------------------- empty state
@@ -168,7 +172,7 @@ await test("a single spike day does not flatten everything else: ordinary days k
 
 await test("an older cache whose dayMap lacks a day still renders it (full strength) instead of dropping it", async () => {
   mockGitHub();
-  const w = await boot({ seedCache: { ...STALE_SEED, asOfDateKey: "2026-07-15", dayMap: {}, grid: [[{ date: "2026-07-14", contributed: true }, { date: "2026-07-15", contributed: false }, null, null, null, null, null]] } });
+  const w = await boot({ seedCache: { ...STALE_SEED, asOfDateKey: "2026-07-15", fetchedAt: RECENT, dayMap: {}, grid: [[{ date: "2026-07-14", contributed: true }, { date: "2026-07-15", contributed: false }, null, null, null, null, null]] } });
   await waitFor(() => rendered(w) && w.el("pulse-calendar-grid").innerHTML.includes("data-date"), "grid");
   assert.match(cellHtml(w, "2026-07-14"), /lvl-4.*data-count="1"/);
   assert.match(cellHtml(w, "2026-07-15"), /is-empty/);
@@ -260,7 +264,7 @@ await test("tooltip: a re-render (new data) or a disconnect never leaves a stale
 
 await test("a fresh, matching cache renders and is NOT refetched", async () => {
   const calls = mockGitHub();
-  const w = await boot({ seedCache: { ...STALE_SEED, asOfDateKey: "2026-07-15" } });
+  const w = await boot({ seedCache: { ...STALE_SEED, asOfDateKey: "2026-07-15", fetchedAt: RECENT } });
   await waitFor(() => rendered(w), "cache render");
   await settle();
   assert.equal(calls.graphql, 0);
@@ -366,7 +370,8 @@ await test("RACE: disconnect while a fetch is in flight -> the result is dropped
 
 await test("RACE: reconnect while a fetch is in flight -> the old connection's late 401 does NOT flag the NEW token as failed", async () => {
   const gate = deferred();
-  mockGitHub({ graphql: () => gate.promise });
+  let n = 0;
+  mockGitHub({ graphql: () => (++n === 1 ? gate.promise : jsonResponse(graphqlBody())) }); // only the OLD token's request is rejected
   const w = await boot();
   await waitFor(() => w.el("pulse-refresh-btn").disabled, "fetch in flight");
   await saveConnection(adapter, "ghp_newaccounttoken0000", { scopes: ["read:user"] }); // new connection id
@@ -389,17 +394,17 @@ await test("RACE: reconnect while a fetch is in flight -> the old account's data
   assert.equal(cacheOnDisk(w).connectionId, await getConnectionId(adapter));
 });
 
-await test("two overlapping loads: the newer wins and the button isn't left stuck on 'Updating...'", async () => {
+await test("two overlapping loads share ONE request (single flight in the worker); the button isn't left stuck on 'Updating...'", async () => {
   const first = deferred();
-  let n = 0;
-  mockGitHub({ graphql: () => (++n === 1 ? first.promise : jsonResponse(graphqlBody())) });
+  const calls = mockGitHub({ graphql: () => first.promise });
   const w = await boot();
   await waitFor(() => w.el("pulse-refresh-btn").disabled, "first fetch in flight");
-  w.emit("gitstreak:token-saved"); // a newer load supersedes the first
-  await waitFor(() => rendered(w) && cacheOnDisk(w), "newer load rendered");
+  w.emit("gitstreak:token-saved"); // a newer load starts while the first request is still out
+  await settle(40);
   first.resolve(jsonResponse(graphqlBody()));
-  await settle(60);
+  await waitFor(() => rendered(w) && cacheOnDisk(w), "rendered");
   await waitFor(() => !w.el("pulse-refresh-btn").disabled, "button idle");
+  assert.equal(calls.graphql, 1, "the second load must join the first request, not send another");
 });
 
 // ---------------------------------------------------------------- events
