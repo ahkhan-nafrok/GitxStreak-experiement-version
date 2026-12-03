@@ -133,7 +133,7 @@ globalThis.chrome = {
       set(obj, cb) { Object.assign(chromeStorageMock, obj); cb(); },
     },
   },
-  runtime: { lastError: null },
+  runtime: { lastError: null, sentMessages: [], sendMessage(m) { this.sentMessages.push(m); return Promise.resolve(undefined); } },
 };
 let chromeStorageMock = {};
 
@@ -190,6 +190,10 @@ elements["new-project-name"].value = "Fake Project";
 elements["new-project-repo"].value = "fake/repo";
 await elements["new-project-btn"].dispatch("click");
 console.log("  ok  - project created without throwing");
+
+console.log("\nConfirming tracking a repo asks the worker to pay progression (no network)...");
+assert.deepEqual(globalThis.chrome.runtime.sentMessages.map((m) => m.type), ["gitstreak:sync-progression"], "adding a repo must trigger exactly one progression sync request");
+console.log("  ok  - sync-progression requested once");
 
 console.log("\nConfirming the first-add auto-check populated history entry #1 and repoMeta immediately...");
 assert.equal(commitCallCount, 1, "creating a project must trigger exactly one commit-fetch call, automatically");
