@@ -16,7 +16,7 @@ test("the ember accent is used by the flame icon, the streak number and today's 
 });
 
 test("progression styles use only greys (design tokens or white alpha)", () => {
-  const mine = rules.filter((r) => /\.pp-|\.pulse-progress/.test(r.sel));
+  const mine = rules.filter((r) => /\.pp-|\.pulse-progress|\.sp-|\.settings-progress/.test(r.sel));
   assert.ok(mine.length > 5, "selector scan found too little");
   for (const r of mine) {
     assert.ok(!/#[0-9a-f]{3,8}|hsl|ember/i.test(r.body), r.sel);
