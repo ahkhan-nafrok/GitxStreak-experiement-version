@@ -113,6 +113,7 @@ export function makeChrome() {
   const store = {};
   const sent = [];
   const runtimeListeners = [];
+  const changeListeners = [];
   let responder = () => undefined;
   const pick = (keys) => {
     const names = keys == null ? Object.keys(store) : Array.isArray(keys) ? keys : typeof keys === "string" ? [keys] : Object.keys(keys);
@@ -127,10 +128,18 @@ export function makeChrome() {
           cb(pick(keys));
         },
         set(obj, cb) {
-          for (const [k, v] of Object.entries(obj)) store[k] = structuredClone(v);
+          // Like Chrome, onChanged reports only keys whose value actually changed.
+          const changes = {};
+          for (const [k, v] of Object.entries(obj)) {
+            const before = store[k];
+            store[k] = structuredClone(v);
+            if (JSON.stringify(before) !== JSON.stringify(v)) changes[k] = { oldValue: structuredClone(before), newValue: structuredClone(v) };
+          }
           cb();
+          if (Object.keys(changes).length) for (const fn of changeListeners) fn(changes, "local");
         },
       },
+      onChanged: { addListener: (fn) => changeListeners.push(fn) },
     },
     runtime: {
       lastError: null,
