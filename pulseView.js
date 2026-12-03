@@ -4,7 +4,12 @@
 // GitHub token (GraphQL has no unauthenticated tier), read through the
 // vault — never plaintext.
 //
-// This pass: "Last Pushed" now shows the 3 most recently pushed repos
+// Phase 2: this view no longer talks to GitHub. The background worker owns the
+// refresh (lib/refreshRunner.js: alarm, startup, connect, and this popup's asks);
+// the popup renders from storage, repaints on chrome.storage.onChanged, and sends
+// intents (open → "refresh if stale", Update → "refresh now").
+//
+// Earlier pass: "Last Pushed" now shows the 3 most recently pushed repos
 // (account-wide, via getRecentlyPushedRepos) instead of just 1, rendered
 // as a compact list of name + relative-pushed-time rows — no description,
 // badge, or language shown anymore. Cache field renamed lastPushedRepo ->
@@ -21,30 +26,23 @@
 // silent background refresh) shows a toast pointing at Settings. Also the
 // empty-state "Connect GitHub" CTA, wired to the same open-settings event
 // popup.js listens for.
-import { ghGraphQL, getRecentlyPushedRepos, GitHubAuthError } from "./lib/github.js";
-import { syncProgressionFromPulse } from "./lib/progression/sync.js";
 import { chromeStorageAdapter } from "./lib/storageAdapter.js";
 import { getToken } from "./lib/tokenVault.js";
-import { setAuthFailed, ensureConnectionId, getConnectionId } from "./lib/authState.js";
+import { ensureConnectionId, getConnectionId, AUTH_FAILED_KEY } from "./lib/authState.js";
+import { REFRESH_MESSAGE, TTL_MS, isPulseCacheFresh } from "./lib/refreshRunner.js";
+import { PROGRESSION_KEY } from "./lib/progression/store.js";
 import { PULSE_CACHE_KEY, cacheBelongsTo } from "./lib/accountData.js";
 import { showToast } from "./toast.js";
 import { createPulseProgress } from "./pulseProgressView.js";
 import {
-  getRolling12MonthRange,
   toDateKeyUTC,
   contributionScale,
   getContributionLevel,
   formatContributionTooltip,
-  CONTRIBUTION_QUERY,
-  parseContributionCalendar,
-  parseViewerId,
-  buildContributionGrid,
-  isContributionCacheStale,
   calculateCurrentStreak,
   calculateYearTotal,
 } from "./lib/pulse.js";
 
-const LAST_PUSHED_COUNT = 3;
 const SUCCESS_STATE_MS = 1600;
 const MONTH_NAMES = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
@@ -253,7 +251,10 @@ export function initPulseView() {
     lastUpdatedTextEl.textContent = `Updated ${formatRelativeTime(fetchedAt)}`;
   }
 
+  let lastCache = null; // what is on screen, so a progression change can repaint its block
+
   function renderAll(cache) {
+    lastCache = cache;
     calendarWrap.hidden = false;
     statsRow.hidden = false;
     legendEl.hidden = false;
@@ -270,6 +271,7 @@ export function initPulseView() {
    * streak in the DOM) and when the cache on disk belongs to a different
    * connection than the current one. */
   function clearRendered() {
+    lastCache = null;
     progress.clear();
     calendarWrap.hidden = true;
     legendEl.hidden = true;
@@ -283,7 +285,6 @@ export function initPulseView() {
   }
 
   const emitAuthChanged = () => window.dispatchEvent(new CustomEvent("gitstreak:auth-changed"));
-  const stillConnected = async (connectionId) => (await getConnectionId(chromeStorageAdapter)) === connectionId;
 
   // Bumped by every load(). A load that finds it was overtaken by a newer one
   // (token-saved / disconnected arriving mid-flight, a second click) drops its
@@ -325,7 +326,9 @@ export function initPulseView() {
     if (cache) renderAll(cache);
     else clearRendered();
 
-    const stale = isContributionCacheStale(cache) || (cache && !Array.isArray(cache.lastPushedRepos));
+    // Popup-open refreshes only when the cache is older than the TTL or from a
+    // previous UTC day; the worker applies the same rule, so this just saves waking it.
+    const stale = !isPulseCacheFresh(cache, new Date(), TTL_MS["popup-open"]);
     if (!forceRefresh && !stale) {
       setStatus("");
       progress.render(cache, { announce: true }); // awards paid while the popup was closed
@@ -334,88 +337,75 @@ export function initPulseView() {
 
     setUpdateBtnState("loading");
     setStatus(cache ? "" : "Fetching your latest activity...");
+    // The background worker is the only thing that talks to GitHub. It answers
+    // with a status; the data itself arrives through storage.
+    const result = await requestRefresh(forceRefresh);
+    if (superseded()) return;
+    await showRefreshResult(result, { forceRefresh, connectionId });
+  }
+
+  /** Asks the worker to refresh. Always resolves to a `{status}` object. */
+  async function requestRefresh(manual) {
     try {
-      const range = getRolling12MonthRange();
-      const [contribData, pushed] = await Promise.all([
-        ghGraphQL(CONTRIBUTION_QUERY, { from: range.from, to: range.to }, token),
-        // null (not []) on failure, so a flaky second call can't erase a good list.
-        getRecentlyPushedRepos(token, LAST_PUSHED_COUNT).catch(() => null),
-      ]);
+      const res = await chrome.runtime.sendMessage({ type: REFRESH_MESSAGE, manual });
+      if (res && typeof res.status === "string") return res;
+    } catch {
+      /* fall through */
+    }
+    return { status: "error", message: "Couldn't reach the background refresher — try again." };
+  }
 
-      const sameConnection = await stillConnected(connectionId);
-      if (superseded()) return;
-      if (!sameConnection) {
-        // The account changed while this request was in flight. The result
-        // belongs to the old connection: drop it, then show the current one.
-        setUpdateBtnState("idle");
-        load(false).catch(reportLoadFailure);
+  /** The cache for the CURRENT connection, or null. */
+  async function readOwnCache(connectionId) {
+    const stored = (await chromeStorageAdapter.get([PULSE_CACHE_KEY]))[PULSE_CACHE_KEY] || null;
+    return cacheBelongsTo(stored, connectionId) ? stored : null;
+  }
+
+  async function showRefreshResult(result, { forceRefresh, connectionId }) {
+    switch (result.status) {
+      case "ok":
+      case "fresh": {
+        const fresh = await readOwnCache(connectionId);
+        if (fresh) {
+          renderAll(fresh);
+          progress.render(fresh, { announce: true });
+        }
+        setStatus("");
+        setUpdateBtnState(result.status === "ok" ? "success" : "idle");
+        if (result.status === "ok") emitAuthChanged(); // the "token failing" badge may have cleared
         return;
       }
-
-      const newCache = {
-        connectionId,
-        viewerId: parseViewerId(contribData),
-        asOfDateKey: range.asOfDateKey,
-        dayMap: parseContributionCalendar(contribData),
-        grid: buildContributionGrid(contribData),
-        lastPushedRepos: pushed ?? cache?.lastPushedRepos ?? [],
-        fetchedAt: new Date().toISOString(),
-      };
-      await chromeStorageAdapter.set({ [PULSE_CACHE_KEY]: newCache });
-
-      // A disconnect can land between the check above and this write. If it
-      // did, don't leave the old account's data on disk.
-      if (!(await stillConnected(connectionId))) {
-        await chromeStorageAdapter.set({ [PULSE_CACHE_KEY]: null });
-        if (!superseded()) {
-          setUpdateBtnState("idle");
-          load(false).catch(reportLoadFailure);
-        }
-        return;
-      }
-      if (superseded()) return;
-
-      // Pay out any XP this fresh data justifies. Strictly fire-and-forget: it
-      // reads only what was just fetched, and nothing it does (or fails to do)
-      // may affect what Pulse shows.
-      syncProgressionFromPulse(chromeStorageAdapter, newCache)
-        .catch((e) => console.warn("GITSTREAK progression:", e))
-        .finally(() => {
-          if (!superseded()) progress.render(newCache, { announce: true });
-        });
-
-      renderAll(newCache);
-      setStatus("");
-      setUpdateBtnState("success");
-      await setAuthFailed(chromeStorageAdapter, false);
-      emitAuthChanged();
-    } catch (e) {
-      if (superseded()) return;
-      if (e instanceof GitHubAuthError) {
-        // Only blame the CURRENT connection: a 401 for a token that has since
-        // been replaced says nothing about the new one.
-        const sameConnection = await stillConnected(connectionId);
-        if (superseded()) return;
-        if (sameConnection) {
-          await setAuthFailed(chromeStorageAdapter, true);
-          emitAuthChanged();
-        }
+      case "auth-failed":
+        // The cache already rendered and is left exactly as-is. The toast fires
+        // only on an explicit click — a silent refresh failing on every popup
+        // open would spam it.
         setUpdateBtnState("idle");
         setStatus("");
-        // The cache already rendered above and is left exactly as-is. The
-        // toast fires only on an explicit click (forceRefresh) — a silent
-        // background refresh failing on every popup open would spam it.
-        if (sameConnection && forceRefresh) {
+        emitAuthChanged();
+        if (forceRefresh) {
           showToast("Your GitHub token stopped working — reconnect it to keep this up to date.", {
             actionLabel: "Open Settings",
             onAction: () => window.dispatchEvent(new CustomEvent("gitstreak:open-settings")),
             key: "pulse-auth-failed",
           });
         }
-      } else {
-        setStatus(e.message, true);
+        return;
+      case "rate-limited": {
         setUpdateBtnState("idle");
+        const at = new Date(result.until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        setStatus(`GitHub is rate-limiting requests. Your data will refresh after ${at}.`, true);
+        return;
       }
+      case "no-token":
+      case "superseded":
+        // The connection changed under the request: whatever it fetched belongs
+        // to the old one. Show the current state from scratch.
+        setUpdateBtnState("idle");
+        load(false).catch(reportLoadFailure);
+        return;
+      default:
+        setStatus(result.message || "Couldn't refresh — try again.", true);
+        setUpdateBtnState("idle");
     }
   }
 
@@ -439,6 +429,21 @@ export function initPulseView() {
   // A new connection (token-saved) or a removed one (disconnected) changes
   // which account's data this tab may show. Deliberately NOT auth-changed:
   // this view dispatches that event, so handling it would loop (invariant 12).
+  // The worker refreshes while the popup is closed AND while it is open (alarm,
+  // connect). Whatever it writes shows up here without the popup asking.
+  chrome.storage.onChanged?.addListener((changes, area) => {
+    if (area !== "local") return;
+    (async () => {
+      if (changes[PULSE_CACHE_KEY]?.newValue) {
+        const own = await readOwnCache(await getConnectionId(chromeStorageAdapter));
+        if (own) renderAll(own);
+      }
+      if (changes[PROGRESSION_KEY] && lastCache) progress.render(lastCache, { announce: true });
+      // The worker may have flagged (or cleared) a failing token; keep the Settings badge honest.
+      if (changes[AUTH_FAILED_KEY]) emitAuthChanged();
+    })().catch((e) => console.warn("GITSTREAK pulse storage update:", e));
+  });
+
   window.addEventListener("gitstreak:token-saved", () => runLoad(false));
   window.addEventListener("gitstreak:disconnected", () => runLoad(false));
 
