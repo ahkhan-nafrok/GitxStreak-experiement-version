@@ -13,6 +13,7 @@ export function createOnboarding({ store, onFinished }) {
   const card = byId("pulse-onboarding");
   const title = byId("ob-title");
   const intro = byId("ob-intro");
+  const label = byId("ob-label");
   const reward = byId("ob-reward");
   const daily = byId("ob-daily");
   const errorEl = byId("ob-error");
@@ -77,7 +78,8 @@ export function createOnboarding({ store, onFinished }) {
       errorEl.hidden = true;
     }
     const first = mode === "first";
-    title.textContent = first ? "You're connected" : "Weekly goal";
+    title.textContent = first ? "You're connected" : "Edit weekly goal";
+    label.textContent = first ? "Weekly goal: active days per week" : "Active days per week; a change starts next Monday";
     intro.hidden = !first;
     startBtn.textContent = first ? "Start tracking" : "Save";
     cancelBtn.hidden = first;
