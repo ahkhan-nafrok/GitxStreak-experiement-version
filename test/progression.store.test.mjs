@@ -422,5 +422,79 @@ await test("a config change racing a sync can't be lost (separate keys)", async 
   assert.equal(shared[CONFIG_KEY].weeklyTarget, 6);
 });
 
+const snapOf = (s, over) => s.snapshot({ dayMap: days(D0), todayKey: D0, userId: 42, ...over });
+
+await test("ONBOARDING: a genuinely new tracker needs onboarding; later syncs don't change that, and sync never writes the config key", async () => {
+  const a = makeAdapter(); const s = createProgressionStore(a);
+  assert.equal((await snapOf(s)).needsOnboarding, false, "no state yet");
+  await run(s, { dayMap: days(D0) });
+  assert.equal((await snapOf(s)).needsOnboarding, true);
+  await run(s, { dayMap: days(D0, addDays(D0, 1)), todayKey: addDays(D0, 1) });
+  assert.equal((await snapOf(s)).needsOnboarding, true);
+  assert.equal(a._store[CONFIG_KEY], undefined, "a sync must not touch preferences (lost-update safety)");
+});
+
+await test("ONBOARDING: a state written before onboarding existed (no firstRun) never asks", async () => {
+  const a = makeAdapter(); const s = createProgressionStore(a);
+  await run(s, { dayMap: days(D0) });
+  delete a._store[PROGRESSION_KEY].firstRun; // as an older build left it
+  assert.equal((await snapOf(s)).needsOnboarding, false);
+  assert.equal(validateState(a._store[PROGRESSION_KEY]), null);
+});
+
+await test("ONBOARDING: finishing it clears the need, and it survives a Reset (no second welcome)", async () => {
+  const a = makeAdapter(); const s = createProgressionStore(a);
+  await run(s, { dayMap: days(D0) });
+  await s.setConfig({ weeklyTarget: 2, onboarded: true }, { todayKey: D0 });
+  assert.equal((await snapOf(s)).needsOnboarding, false);
+  await s.reset();
+  await run(s, { dayMap: days(D0) });
+  assert.equal((await snapOf(s)).needsOnboarding, false);
+});
+
+await test("ONBOARDING: another account's state never says it needs onboarding", async () => {
+  const a = makeAdapter(); const s = createProgressionStore(a);
+  await run(s, { dayMap: days(D0) });
+  assert.equal((await snapOf(s, { userId: 999 })).needsOnboarding, false);
+});
+
+await test("ONBOARDING (race): picking a goal while another context's FIRST sync runs is never lost", async () => {
+  for (let i = 0; i < 25; i++) {
+    const shared = {};
+    const a = createProgressionStore(makeAdapter({ shared, jitterMs: 4 }));
+    const b = createProgressionStore(makeAdapter({ shared, jitterMs: 4 }));
+    await Promise.all([run(a, { dayMap: days(D0) }), b.setConfig({ weeklyTarget: 6, onboarded: true }, { todayKey: D0 })]);
+    assert.equal(shared[CONFIG_KEY].weeklyTarget, 6);
+    assert.equal(shared[CONFIG_KEY].onboarded, true);
+  }
+});
+
+await test("normalizeConfig: `onboarded` is tri-state; anything that isn't a boolean means 'absent'", () => {
+  assert.equal("onboarded" in normalizeConfig({}), false);
+  assert.equal(normalizeConfig({ onboarded: false }).onboarded, false);
+  assert.equal(normalizeConfig({ onboarded: true }).onboarded, true);
+  assert.equal("onboarded" in normalizeConfig({ onboarded: "yes" }), false);
+});
+
+await test("the first goal chosen on the first tracking day applies at once; a later change waits for Monday", async () => {
+  const a = makeAdapter(); const s = createProgressionStore(a);
+  await run(s, { dayMap: days(D0) });
+  await s.setConfig({ weeklyTarget: 2, onboarded: true }, { todayKey: D0 });
+  const snap = await s.snapshot({ dayMap: days(D0), todayKey: D0, userId: 42 });
+  assert.equal(snap.week.target, 2);
+  assert.equal(snap.pendingTarget, null);
+  await s.setConfig({ weeklyTarget: 5 }, { todayKey: addDays(D0, 2) });
+  const later = await s.snapshot({ dayMap: days(D0), todayKey: addDays(D0, 2), userId: 42 });
+  assert.equal(later.week.target, 2);
+  assert.equal(later.pendingTarget.target, 5);
+});
+
+await test("snapshot({recent: 0}) returns no entries (not the whole ledger)", async () => {
+  const a = makeAdapter(); const s = createProgressionStore(a);
+  await run(s, { dayMap: days(D0) });
+  const snap = await s.snapshot({ dayMap: days(D0), todayKey: D0, userId: 42, recent: 0 });
+  assert.deepEqual(snap.recent, []);
+});
+
 console.log(`\n${passed} passed, ${failed} failed.`);
 process.exit(failed ? 1 : 0);
