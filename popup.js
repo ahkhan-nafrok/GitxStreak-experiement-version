@@ -17,6 +17,7 @@ import { initPulseView } from "./pulseView.js";
 import { initProjectsView } from "./projectsView.js";
 import { initSettingsView } from "./settingsView.js";
 import { initSettingsProgression } from "./settingsProgressionView.js";
+import { initProgressView } from "./progressView.js";
 import { initToast } from "./toast.js";
 import { getToken } from "./lib/tokenVault.js";
 import { getAuthFailed } from "./lib/authState.js";
@@ -127,4 +128,5 @@ initTabs();
 initPulseView();
 initProjectsView();
 initSettingsView();
+try { initProgressView(); } catch (e) { console.warn("GITSTREAK progress view:", e); } // same isolation as below
 try { initSettingsProgression(); } catch (e) { console.warn("GITSTREAK settings progression:", e); } // never takes the rest of the popup down
