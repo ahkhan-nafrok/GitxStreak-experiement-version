@@ -30,6 +30,10 @@
         <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
         Projects
       </button>
+      <button class="tab-btn" data-tab="progress" role="tab" aria-selected="false">
+        <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
+        Progress
+      </button>
     </div>
     <span id="settings-nav-label" class="settings-nav-label" hidden>Settings</span>
     <button id="settings-toggle-btn" class="settings-toggle-btn" type="button" aria-label="Settings" title="Settings">
@@ -240,7 +244,51 @@
     </div>
   </section>
 
-<!-- ===================== SETTINGS (gear-toggled full swap) ===================== -->
+  <!-- ===================== TAB 3: PROGRESS ===================== -->
+  <section id="tab-progress" class="tab-panel">
+    <div id="pg-empty" class="glass-card pg-card" hidden>
+      <p id="pg-empty-text" class="hint"></p>
+    </div>
+    <div id="pg-body" hidden>
+      <div class="glass-card pg-card">
+        <div class="pg-head">Level &amp; XP</div>
+        <div class="pp-row">
+          <span id="pg-level" class="pp-strong" title="A GITSTREAK level, not a skill rating"></span>
+          <span id="pg-xp-text" class="pp-muted mono"></span>
+        </div>
+        <div id="pg-xp-bar" class="pp-bar" role="progressbar" aria-label="XP towards the next level" aria-valuemin="0">
+          <span id="pg-xp-fill"></span>
+        </div>
+        <ul id="pg-recent" class="pg-list"></ul>
+        <p class="pg-foot">GITSTREAK levels reward showing up. They are not skill ratings.</p>
+      </div>
+
+      <div class="glass-card pg-card">
+        <div class="pg-head">Consistency</div>
+        <div class="pg-kv"><span>This week</span><b id="pg-week"></b></div>
+        <div class="pg-kv"><span>Weekly streak</span><b id="pg-weekly-streak"></b></div>
+        <div class="pg-kv" id="pg-daily-row" hidden><span>Daily streak</span><b id="pg-daily-streak"></b></div>
+        <div class="pg-kv"><span>Goal met, last 12 weeks</span><b id="pg-completion"></b></div>
+        <div id="pg-series" class="pg-series" role="img"></div>
+        <p id="pg-series-note" class="pg-foot"></p>
+      </div>
+
+      <div class="glass-card pg-card">
+        <div class="pg-head">Activity</div>
+        <div id="pg-windows" class="pg-windows"></div>
+        <p class="pg-foot">Contributions as GitHub counts them. Trends compare with the period just before.</p>
+      </div>
+
+      <div class="glass-card pg-card">
+        <div class="pg-head">Coming later</div>
+        <p class="pg-foot">Impact, craft and collaboration signals are not measured yet. They will appear here when they are real, never as placeholder zeros.</p>
+      </div>
+
+      <p id="pg-about" class="pg-foot pg-about"></p>
+    </div>
+  </section>
+
+  <!-- ===================== SETTINGS (gear-toggled full swap) ===================== -->
   <section id="tab-settings" class="tab-panel">
     <div id="settings-token-card" class="glass-card">
       <!-- Intro banner: only shown while disconnected. Copy differs
