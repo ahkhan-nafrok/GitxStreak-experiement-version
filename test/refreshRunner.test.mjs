@@ -207,6 +207,54 @@ await test("SINGLE FLIGHT: simultaneous triggers share one run — one pair of r
   assert.equal(w.calls.graphql, 2, "a later trigger starts a new run");
 });
 
+await test("a FORCED request is never answered by a non-forced run that skipped the network", async () => {
+  // A startup/alarm run that found a fresh cache answers "fresh" without a request.
+  // A manual Update or a brand-new connection that joined it would get that skip
+  // instead of the refresh it asked for.
+  const gate = deferred();
+  const w = world({ token: null });
+  let tokenReads = 0;
+  const runner = createRefreshRunner({
+    adapter: w.adapter,
+    getToken: async () => { const n = ++tokenReads; await gate.promise; return n === 1 ? null : "tok"; }, // the first read predates the connection
+    ghGraphQL: async () => { w.calls.graphql++; return calendar(); },
+    getRecentlyPushedRepos: async () => { w.calls.pushed++; return REPOS; },
+    syncProgression: async () => ({ status: "ok" }),
+    now: () => new Date(w.ms),
+  });
+  const background = runner.run({ reason: "startup" }); // started before the user connected: will say "no-token"
+  const connected = runner.run({ reason: "connected" }); // the device flow just saved a token
+  gate.resolve();
+  assert.equal((await background).status, "no-token");
+  const r = await connected;
+  assert.equal(r.status, "ok", "the connect-time refresh really ran");
+  assert.deepEqual([w.calls.graphql, w.calls.pushed], [1, 1], "exactly one pair of requests");
+  assert.equal(runner.isRunning(), false);
+});
+
+await test("a forced joiner of a run that DID fetch just shares its result (still one pair of requests)", async () => {
+  const gate = deferred();
+  const w = world({ graphql: async () => { await gate.promise; return calendar(); } });
+  const first = w.runner.run({ reason: "popup-open", force: false });
+  const second = w.runner.run({ reason: "manual" });
+  gate.resolve();
+  assert.deepEqual([(await first).status, (await second).status], ["ok", "ok"]);
+  assert.deepEqual([w.calls.graphql, w.calls.pushed], [1, 1]);
+});
+
+await test("a response with no calendar at all never replaces a good cache (and pays nothing)", async () => {
+  // GitHub always lists every day, zeros included, so an empty map means a malformed answer.
+  const w = world({ graphql: (n) => (n === 1 ? calendar() : { viewer: { id: "U_1" } }) });
+  assert.equal((await w.runner.run({ reason: "manual" })).status, "ok");
+  const good = JSON.stringify(w.cache());
+  w.ms += 5 * MIN;
+  const r = await w.runner.run({ reason: "manual" });
+  assert.equal(r.status, "error");
+  assert.equal(JSON.stringify(w.cache()), good, "the good cache is untouched");
+  assert.equal(w.calls.sync, 1, "no progression run for the bad response");
+  assert.equal(w.state().lastError.kind, "error");
+});
+
 await test("a run that fails does not wedge the runner", async () => {
   const w = world({ graphql: (n) => { if (n === 1) throw new Error("boom"); return calendar(); } });
   assert.equal((await w.runner.run({ reason: "manual" })).status, "error");
