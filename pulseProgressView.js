@@ -57,9 +57,13 @@ export function createPulseProgress(adapter) {
   });
 
   let seq = 0; // a newer render() or clear() makes an in-flight one drop its result
+  // "Announce what was earned" is a request, not a property of one paint: a newer plain repaint
+  // may overtake the call that carried it, so it stays pending until a paint actually delivers it.
+  let announceWanted = false;
 
   function clear() {
     seq++;
+    announceWanted = false;
     lastCache = null;
     editing = false;
     onboarding.hide();
@@ -128,6 +132,7 @@ export function createPulseProgress(adapter) {
   /** @param {{dayMap:object,asOfDateKey:string,viewerId?:string}} cache the Pulse cache */
   async function render(cache, { announce = false } = {}) {
     const mine = ++seq;
+    if (announce) announceWanted = true;
     try {
       if (!cache?.dayMap || !cache.asOfDateKey) return clear();
       lastCache = cache;
@@ -150,7 +155,10 @@ export function createPulseProgress(adapter) {
       paintXp(cache.viewerId ? snap : { ...snap, initialized: false, accountMismatch: false });
       editBtn.hidden = !own;
       root.hidden = false;
-      if (announce && cache.viewerId) await announceNewAwards(userId);
+      if (announceWanted && cache.viewerId) {
+        announceWanted = false;
+        await announceNewAwards(userId);
+      }
     } catch (e) {
       console.warn("GITSTREAK progression view:", e);
     }
