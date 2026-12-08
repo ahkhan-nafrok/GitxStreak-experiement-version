@@ -220,6 +220,45 @@ await test("export/import round trip restores the exact ledger + config", async 
   assert.deepEqual(await s2.getConfig(), await s.getConfig());
 });
 
+await test("a restored backup is NOT announced as new XP: what it holds counts as already seen", async () => {
+  // Without this, restoring on a fresh install (or over an older state) would replay the whole
+  // ledger as one giant "+N XP" toast, because the announced-marker belongs to the old state.
+  const a = makeAdapter(); const s = createProgressionStore(a);
+  await run(s, { dayMap: days(D0) });
+  await run(s, { dayMap: days(D0, addDays(D0, 1), addDays(D0, 2)), todayKey: addDays(D0, 2) });
+  const backup = JSON.parse(JSON.stringify(await s.exportData()));
+  const held = backup.state.ledger.length;
+  assert.ok(held >= 4, "the backup has several awards");
+
+  const b = makeAdapter(); const s2 = createProgressionStore(b); // another install, nothing announced yet
+  await s2.importData(backup);
+  assert.deepEqual(await s2.takeUnseenAwards({ userId: 42 }), [], "nothing from the backup is announced");
+
+  // ...but XP earned AFTER the restore still is, once.
+  await run(s2, { dayMap: days(D0, addDays(D0, 1), addDays(D0, 2), addDays(D0, 3)), todayKey: addDays(D0, 3) });
+  const fresh = await s2.takeUnseenAwards({ userId: 42 });
+  assert.ok(fresh.length >= 1 && fresh.length < held, `only the new awards are announced (${fresh.length})`);
+  assert.ok(fresh.every((e) => e.occurredOn === addDays(D0, 3)));
+  assert.deepEqual(await s2.takeUnseenAwards({ userId: 42 }), [], "and only once");
+
+  // Restoring a LONGER ledger over a shorter one on the same install must not announce the difference either.
+  const c = makeAdapter(); const s3 = createProgressionStore(c);
+  await run(s3, { dayMap: days(D0) });
+  await s3.takeUnseenAwards({ userId: 42 });
+  await s3.importData(backup);
+  assert.deepEqual(await s3.takeUnseenAwards({ userId: 42 }), []);
+});
+
+await test("importing a backup with no XP in it leaves the announced-marker alone", async () => {
+  const a = makeAdapter(); const s = createProgressionStore(a);
+  await run(s, { dayMap: days(D0) });
+  await s.takeUnseenAwards({ userId: 42 });
+  const seenBefore = JSON.stringify(a._store.gsProgressionSeen);
+  await s.importData({ format: "gitstreak-progression", schemaVersion: 1, exportedAt: "2026-01-06T00:00:00Z", state: null, config: {} });
+  assert.equal(await s.getState(), null);
+  assert.equal(JSON.stringify(a._store.gsProgressionSeen), seenBefore);
+});
+
 await test("import rejects malformed backups and leaves current data untouched", async () => {
   const a = makeAdapter(); const s = createProgressionStore(a);
   await run(s, { dayMap: days(D0) });
