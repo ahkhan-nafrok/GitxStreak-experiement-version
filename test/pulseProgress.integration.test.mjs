@@ -95,6 +95,25 @@ await test("XP paid while the popup was closed is announced from the cache on th
   assert.match(toast(w), /^\+7 XP/);
 });
 
+await test("an announcing repaint overtaken by a plain one still announces: the request is not lost", async () => {
+  // The worker's cache write and the Update reply each repaint Pulse; a plain repaint landing
+  // right behind an announcing one used to cancel it, and the toast waited for the next open.
+  mockGitHub();
+  await settle(150);
+  const w = setup();
+  initToast();
+  await adapter.set({ [CONFIG_KEY]: { onboarded: true } });
+  const cache = { viewerId: "u1", asOfDateKey: "2026-07-15", dayMap: { "2026-07-15": { count: 1 } }, grid: [], lastPushedRepos: [], fetchedAt: "2026-07-15T08:00:00Z" };
+  await createProgressionStore(adapter).sync({ userId: "u1", dayMap: cache.dayMap, todayKey: "2026-07-15" });
+  const { createPulseProgress } = await import("../pulseProgressView.js");
+  const view = createPulseProgress(adapter);
+  view.render(cache, { announce: true });
+  view.render(cache); // no await: it lands while the first is still reading storage
+  await waitFor(() => toast(w), "the award toast");
+  assert.match(toast(w), /^\+7 XP/);
+  assert.equal(w.store[SEEN_KEY].count, 2);
+});
+
 await test("another account's XP is never shown or announced; the week still renders", async () => {
   mockGitHub({ id: "someone-else" });
   const w = await boot({ before: () => createProgressionStore(adapter).sync({ userId: "u1", dayMap: { "2026-07-15": { count: 1 } }, todayKey: "2026-07-15" }) });
