@@ -123,10 +123,15 @@ function initTabs() {
   refreshBadge();
 }
 
-initToast();
-initTabs();
-initPulseView();
-initProjectsView();
-initSettingsView();
-try { initProgressView(); } catch (e) { console.warn("GITSTREAK progress view:", e); } // same isolation as below
-try { initSettingsProgression(); } catch (e) { console.warn("GITSTREAK settings progression:", e); } // never takes the rest of the popup down
+// One view failing to start must never take the others (or the tabs) down: each init is isolated.
+function safeInit(name, init) {
+  try { init(); } catch (e) { console.error(`GITSTREAK ${name} view failed to start:`, e); }
+}
+
+safeInit("toast", initToast);
+safeInit("tabs", initTabs);
+safeInit("pulse", initPulseView);
+safeInit("projects", initProjectsView);
+safeInit("settings", initSettingsView);
+safeInit("progress", initProgressView);
+safeInit("settings progression", initSettingsProgression);
