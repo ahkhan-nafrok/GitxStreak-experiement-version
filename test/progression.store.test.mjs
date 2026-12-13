@@ -118,7 +118,7 @@ await test("a corrupted state is NEVER overwritten (it may be recoverable); sync
 
 await test("config defaults: weekly target 3, daily streak OFF; setConfig clamps and tracks the enable date", async () => {
   const s = createProgressionStore(makeAdapter());
-  assert.deepEqual(await s.getConfig(), { weeklyTarget: 3, targetHistory: [], dailyEnabled: false, dailyEnabledSinceKey: null });
+  assert.deepEqual(await s.getConfig(), { weeklyTarget: 3, targetHistory: [], dailyEnabled: false, dailyEnabledSinceKey: null, enrichmentEnabled: false, enrichmentEnabledSinceKey: null });
   assert.equal((await s.setConfig({ weeklyTarget: 99 }, { todayKey: D0 })).weeklyTarget, 7);
   assert.equal((await s.setConfig({ weeklyTarget: 0 }, { todayKey: D0 })).weeklyTarget, 1);
   const on = await s.setConfig({ dailyEnabled: true }, { todayKey: "2026-02-01" });
@@ -395,7 +395,7 @@ const v1State = () => ({
   highWater: { weekly: { 3: 8 }, daily: 18 },
 });
 
-await test("v1 -> v2: old entries untouched, active-day pays only from the upgrade day, weekly still pays", async () => {
+await test("v1 -> current: old entries untouched, active-day pays only from the upgrade day, weekly still pays", async () => {
   const a = makeAdapter(); const s = createProgressionStore(a);
   a._store[PROGRESSION_KEY] = v1State();
   const map = days(...W(0, [0, 1, 2]), ...W(1, [0, 1]));
@@ -405,10 +405,33 @@ await test("v1 -> v2: old entries untouched, active-day pays only from the upgra
   assert.deepEqual(r.newAwards.map((x) => x.key), ["weekly-target:2026-W02", `active-day:${upgrade}`]);
   const st = await s.getState();
   assert.deepEqual(st.ledger[0], v1State().ledger[0]);
-  assert.deepEqual([st.rulesVersion, st.ruleStart], [2, { "active-day": upgrade }]);
+  assert.deepEqual([st.rulesVersion, st.ruleStart], [3, { "active-day": upgrade, "tracked-update": upgrade }]);
   assert.deepEqual(st.highWater, { weekly: { 3: 8 }, daily: 18 });
   assert.deepEqual((await run(s, { dayMap: map, todayKey: addDays(upgrade, 1) })).newAwards, []);
   assert.equal((await s.getState()).ruleStart["active-day"], upgrade, "the start date never moves");
+});
+
+await test("v2 -> v3: only the new rule gets a start day; active-day's earlier start is kept; old entries untouched", async () => {
+  const a = makeAdapter(); const s = createProgressionStore(a);
+  const v2 = { ...v1State(), rulesVersion: 2, ruleStart: { "active-day": D0 } };
+  a._store[PROGRESSION_KEY] = v2;
+  const upgrade = addDays(D0, 5);
+  await run(s, { dayMap: days(...W(0, [0, 1])), todayKey: upgrade });
+  const st = await s.getState();
+  assert.deepEqual([st.rulesVersion, st.ruleStart], [3, { "active-day": D0, "tracked-update": upgrade }]);
+  assert.deepEqual(st.ledger[0], v2.ledger[0]);
+});
+
+await test("enrichment flag: off by default, only strict true enables, the enable day is kept on re-save and cleared on off", async () => {
+  const s = createProgressionStore(makeAdapter());
+  const on = await s.setConfig({ enrichmentEnabled: true }, { todayKey: "2026-02-01" });
+  assert.deepEqual([on.enrichmentEnabled, on.enrichmentEnabledSinceKey], [true, "2026-02-01"]);
+  assert.equal((await s.setConfig({ enrichmentEnabled: true }, { todayKey: "2026-03-01" })).enrichmentEnabledSinceKey, "2026-02-01");
+  assert.equal((await s.setConfig({ weeklyTarget: 5 }, { todayKey: "2026-03-01" })).enrichmentEnabledSinceKey, "2026-02-01", "unrelated saves don't touch it");
+  const off = await s.setConfig({ enrichmentEnabled: false }, { todayKey: "2026-03-02" });
+  assert.deepEqual([off.enrichmentEnabled, off.enrichmentEnabledSinceKey], [false, null]);
+  assert.equal((await s.setConfig({ enrichmentEnabled: "yes" }, { todayKey: D0 })).enrichmentEnabled, false);
+  assert.deepEqual([normalizeConfig({ enrichmentEnabled: true }).enrichmentEnabledSinceKey, normalizeConfig({ enrichmentEnabled: true, enrichmentEnabledSinceKey: "junk" }).enrichmentEnabledSinceKey, normalizeConfig({ enrichmentEnabledSinceKey: "2026-01-01" }).enrichmentEnabledSinceKey], [null, null, null]);
 });
 
 await test("importing a v1 backup can't backfill the new rule; a bad ruleStart is rejected", async () => {

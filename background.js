@@ -9,6 +9,7 @@ import { saveConnection } from "./lib/connection.js";
 import { getToken } from "./lib/tokenVault.js";
 import { ghGraphQL, getRecentlyPushedRepos } from "./lib/github.js";
 import { syncProgressionFromPulse } from "./lib/progression/sync.js";
+import { createEnrichRunner } from "./lib/enrichRunner.js";
 import { createRefreshRunner, createRefreshMessageHandler, armRefreshAlarm, REFRESH_ALARM } from "./lib/refreshRunner.js";
 
 // The ONE refresh path (Plan Phase 2): the alarm, startup, a fresh connection and
@@ -19,6 +20,7 @@ const refresh = createRefreshRunner({
   ghGraphQL,
   getRecentlyPushedRepos,
   syncProgression: syncProgressionFromPulse,
+  enrich: createEnrichRunner({ adapter: chromeStorageAdapter, ghGraphQL }), // Phase 6: opt-in, +1 GraphQL per real refresh
 });
 const handleRefreshMessage = createRefreshMessageHandler(refresh);
 

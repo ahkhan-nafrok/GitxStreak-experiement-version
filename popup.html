@@ -394,6 +394,13 @@
       </label>
       <p id="sp-daily-help" class="hint">Pays XP for every 7-day run, weekends included. Turning it on starts counting today; days before that never pay.</p>
 
+      <label class="check-row" for="sp-enrich">
+        <input id="sp-enrich" type="checkbox" />
+        <span>Repo-aware XP (beta)</span>
+      </label>
+      <p id="sp-enrich-help" class="hint">Pays 5 XP on a day you commit to a repo you track in Projects, once per day however many repos. Uses one extra GitHub request per refresh. Turning it on starts counting today; earlier days never pay.</p>
+      <p id="sp-coverage" class="hint"></p>
+
       <div class="settings-btn-row">
         <button id="sp-export-btn" class="btn-ghost" type="button">Export backup</button>
         <button id="sp-import-btn" class="btn-ghost" type="button">Import backup</button>

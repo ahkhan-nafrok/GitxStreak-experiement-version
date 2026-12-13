@@ -9,7 +9,8 @@ import { createProgressionStore, PROGRESSION_KEY, CONFIG_KEY } from "./lib/progr
 import { PULSE_CACHE_KEY, cacheBelongsTo } from "./lib/accountData.js";
 import { getConnectionId } from "./lib/authState.js";
 import { toDateKeyUTC } from "./lib/pulse.js";
-import { SYNC_PROGRESSION_MESSAGE } from "./lib/refreshRunner.js";
+import { SYNC_PROGRESSION_MESSAGE, REFRESH_MESSAGE, REFRESH_STATE_KEY } from "./lib/refreshRunner.js";
+import { DETAIL_KEY, detailFor, describeCoverage } from "./lib/activityDetail.js";
 
 const MIN_GOAL = 1;
 const MAX_GOAL = 7;
@@ -32,6 +33,8 @@ export function initSettingsProgression() {
   const goalNote = byId("sp-goal-note");
   const daily = byId("sp-daily");
   const dailyHelp = byId("sp-daily-help");
+  const enrich = byId("sp-enrich");
+  const coverage = byId("sp-coverage");
   const exportBtn = byId("sp-export-btn");
   const importBtn = byId("sp-import-btn");
   const importInput = byId("sp-import-input");
@@ -58,7 +61,13 @@ export function initSettingsProgression() {
     const connectionId = await getConnectionId(adapter);
     const stored = (await adapter.get([PULSE_CACHE_KEY]))[PULSE_CACHE_KEY] || null;
     const cache = cacheBelongsTo(stored, connectionId) ? stored : null;
-    return { dayMap: cache?.dayMap ?? {}, todayKey: cache?.asOfDateKey ?? toDateKeyUTC(new Date()), userId: cache?.viewerId };
+    const extra = await adapter.get([DETAIL_KEY, REFRESH_STATE_KEY]);
+    const state = extra[REFRESH_STATE_KEY];
+    return {
+      dayMap: cache?.dayMap ?? {}, todayKey: cache?.asOfDateKey ?? toDateKeyUTC(new Date()), userId: cache?.viewerId,
+      detail: detailFor(extra[DETAIL_KEY], connectionId),
+      enrichFailed: !!state && state.connectionId === connectionId && state.enrichment === "error",
+    };
   }
 
   async function render() {
@@ -81,6 +90,9 @@ export function initSettingsProgression() {
       dailyHelp.textContent = snap.config.dailyEnabled && snap.config.dailyEnabledSinceKey
         ? `On since ${longDate(snap.config.dailyEnabledSinceKey)}. Pays XP for every 7-day run, weekends included.`
         : "Pays XP for every 7-day run, weekends included. Turning it on starts counting today; days before that never pay.";
+
+      enrich.checked = snap.config.enrichmentEnabled === true;
+      coverage.textContent = describeCoverage(ctx.detail, { enabled: enrich.checked, lastError: ctx.enrichFailed }).text;
 
       mismatch.hidden = !snap.accountMismatch;
       if (snap.initialized) {
@@ -122,6 +134,15 @@ export function initSettingsProgression() {
   goalInc.addEventListener("click", step(+1));
   daily.addEventListener("change", () =>
     run(() => store.setConfig({ dailyEnabled: daily.checked === true }, { todayKey }), "Couldn't save that setting."));
+
+  // Turning it on asks the worker for one refresh right away, so the user sees the coverage line fill in
+  // instead of waiting for the next alarm. The worker owns the request budget and the back-off.
+  enrich.addEventListener("change", () =>
+    run(async () => {
+      const on = enrich.checked === true;
+      await store.setConfig({ enrichmentEnabled: on }, { todayKey });
+      if (on) { try { Promise.resolve(chrome.runtime.sendMessage({ type: REFRESH_MESSAGE, manual: true })).catch(() => {}); } catch { /* worker unavailable: the next refresh does it */ } }
+    }, "Couldn't save that setting."));
 
   // ---- export ----
   exportBtn.addEventListener("click", () =>
@@ -181,7 +202,7 @@ export function initSettingsProgression() {
 
   // Anything that changes what this section shows arrives through storage.
   chrome.storage.onChanged?.addListener((changes, area) => {
-    if (area === "local" && (changes[PROGRESSION_KEY] || changes[CONFIG_KEY] || changes[PULSE_CACHE_KEY])) render();
+    if (area === "local" && (changes[PROGRESSION_KEY] || changes[CONFIG_KEY] || changes[PULSE_CACHE_KEY] || changes[DETAIL_KEY] || changes[REFRESH_STATE_KEY])) render();
   });
   window.addEventListener("gitstreak:token-saved", render);
   window.addEventListener("gitstreak:disconnected", render);

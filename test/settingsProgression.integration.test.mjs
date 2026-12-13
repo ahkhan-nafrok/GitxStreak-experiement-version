@@ -14,7 +14,8 @@ const { saveConnection } = await import("../lib/connection.js");
 const { getConnectionId } = await import("../lib/authState.js");
 const { createProgressionStore, PROGRESSION_KEY, CONFIG_KEY } = await import("../lib/progression/store.js");
 const { PULSE_CACHE_KEY, PULSE_CACHE_SCHEMA } = await import("../lib/accountData.js");
-const { SYNC_PROGRESSION_MESSAGE } = await import("../lib/refreshRunner.js");
+const { SYNC_PROGRESSION_MESSAGE, REFRESH_MESSAGE, REFRESH_STATE_KEY } = await import("../lib/refreshRunner.js");
+const { DETAIL_KEY, DETAIL_SCHEMA } = await import("../lib/activityDetail.js");
 
 let passed = 0, failed = 0;
 async function test(name, fn) {
@@ -63,7 +64,7 @@ await test("nothing tracked yet: says tracking starts with Pulse, goal shows the
 await test("a tracked account shows level, XP, start date, rules version and that XP stays after disconnect", async () => {
   const w = await boot();
   assert.match(w.el("sp-summary").textContent, /^Level 1 · \d+ XP$/);
-  assert.equal(w.el("sp-about").textContent, "Tracking since 9 Jul 2026 · scoring rules v2 · days follow GitHub (UTC). Your XP stays on this device if you disconnect.");
+  assert.equal(w.el("sp-about").textContent, "Tracking since 9 Jul 2026 · scoring rules v3 · days follow GitHub (UTC). Your XP stays on this device if you disconnect.");
 });
 
 await test("goal stepper: saves each change, clamps at 1 and 7, and explains that it starts next Monday", async () => {
@@ -90,6 +91,42 @@ await test("daily streak toggle: on records today as its start (and says so), of
   await w.el("sp-daily").dispatch("change");
   await waitFor(() => /^Pays XP for every 7-day run/.test(w.el("sp-daily-help").textContent), "off");
   assert.equal(cfg(w).dailyEnabled, false);
+});
+
+await test("repo-aware XP: off by default with an 'off' line; on records today, asks the worker for ONE manual refresh, and says it is waiting", async () => {
+  const w = await boot();
+  assert.deepEqual([w.el("sp-enrich").checked, w.el("sp-coverage").textContent], [false, "Repo-aware XP is off."]);
+  assert.equal(w.sentOfType(REFRESH_MESSAGE).length, 0);
+  w.el("sp-enrich").checked = true;
+  await w.el("sp-enrich").dispatch("change");
+  await waitFor(() => /^Waiting for the next refresh/.test(w.el("sp-coverage").textContent), "pending line");
+  assert.deepEqual([cfg(w).enrichmentEnabled, cfg(w).enrichmentEnabledSinceKey], [true, "2026-07-15"]);
+  const sent = w.sentOfType(REFRESH_MESSAGE);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].manual, true);
+  w.el("sp-enrich").checked = false;
+  await w.el("sp-enrich").dispatch("change");
+  await waitFor(() => w.el("sp-coverage").textContent === "Repo-aware XP is off.", "off line");
+  assert.deepEqual([cfg(w).enrichmentEnabled, cfg(w).enrichmentEnabledSinceKey], [false, null]);
+  assert.equal(w.sentOfType(REFRESH_MESSAGE).length, 1, "turning it off asks for nothing");
+});
+
+await test("repo-aware XP: the coverage line shows verified, partial, and unavailable from what is on disk", async () => {
+  const w = await boot();
+  const connectionId = await getConnectionId(adapter);
+  w.el("sp-enrich").checked = true;
+  await w.el("sp-enrich").dispatch("change");
+  await waitFor(() => /^Waiting/.test(w.el("sp-coverage").textContent), "pending");
+  const detail = (coverage) => ({ schemaVersion: DETAIL_SCHEMA, connectionId, viewerId: "u1", asOfDateKey: "2026-07-15", fetchedAt: new Date(NOW).toISOString(), window: { fromKey: "2026-07-02", toKey: "2026-07-16" }, repos: {}, units: [], coverage });
+  await adapter.set({ [DETAIL_KEY]: detail({ state: "verified", reasons: [] }) });
+  await w.el("sp-enrich").dispatch("change"); // any re-render
+  await waitFor(() => /^Repo activity is complete/.test(w.el("sp-coverage").textContent), "verified");
+  await adapter.set({ [DETAIL_KEY]: detail({ state: "partial", reasons: ["unattributed"] }) });
+  await w.el("sp-enrich").dispatch("change");
+  await waitFor(() => /partial: some commits can't be matched/.test(w.el("sp-coverage").textContent), "partial");
+  await adapter.set({ [DETAIL_KEY]: null, [REFRESH_STATE_KEY]: { connectionId, backoffUntil: 0, lastSuccessAt: null, lastError: null, enrichment: "error" } });
+  await w.el("sp-enrich").dispatch("change");
+  await waitFor(() => /couldn't be loaded/.test(w.el("sp-coverage").textContent), "unavailable");
 });
 
 await test("export: downloads a valid backup named for today, and tells the user to keep it private", async () => {
