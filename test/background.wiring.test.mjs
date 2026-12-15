@@ -173,6 +173,26 @@ await test("sync-progression answers without any network request", async () => {
   assert.deepEqual([calls.graphql, calls.repos], before);
 });
 
+await test("baseline messages are routed to the baseline runner and answered asynchronously; a bad identity answer stores nothing", async () => {
+  const { BASELINE_START_MESSAGE, BASELINE_CANCEL_MESSAGE, BASELINE_RESUME_MESSAGE } = await import("../lib/baselineRunner.js");
+  const started = await send({ type: BASELINE_START_MESSAGE });
+  assert.equal(started.kept, true);
+  assert.equal(started.response.status, "error", "the mock's identity answer has no account creation date, so the baseline refuses to start");
+  assert.equal(store.gsHistory, undefined, "nothing is written for a refused baseline");
+  assert.equal((await send({ type: BASELINE_CANCEL_MESSAGE })).kept, true);
+  assert.equal((await send({ type: BASELINE_RESUME_MESSAGE })).response.status, "nothing");
+  assert.equal((await send({ type: BASELINE_START_MESSAGE }, { id: "someone-else" })).kept, false, "other senders are ignored");
+});
+
+await test("the refresh alarm and browser startup both try to resume a baseline (and do nothing when none is unfinished)", async () => {
+  const before = calls.graphql;
+  await fire(REFRESH_ALARM);
+  await Promise.all(L.startup.map((fn) => fn()));
+  await tick(30);
+  assert.ok(calls.graphql - before <= 2, "only refreshes may use the network; an absent baseline costs nothing");
+  assert.equal(store.gsHistory, undefined);
+});
+
 await test("the device-flow messages still work (status query answered asynchronously)", async () => {
   const { kept, response } = await send({ type: "gitstreak:query-device-flow-status" });
   assert.equal(kept, true);
