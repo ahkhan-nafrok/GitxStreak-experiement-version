@@ -10,6 +10,7 @@ import { getToken } from "./lib/tokenVault.js";
 import { ghGraphQL, getRecentlyPushedRepos } from "./lib/github.js";
 import { syncProgressionFromPulse } from "./lib/progression/sync.js";
 import { createEnrichRunner } from "./lib/enrichRunner.js";
+import { createBaselineRunner, createBaselineMessageHandler } from "./lib/baselineRunner.js";
 import { createRefreshRunner, createRefreshMessageHandler, armRefreshAlarm, REFRESH_ALARM } from "./lib/refreshRunner.js";
 
 // The ONE refresh path (Plan Phase 2): the alarm, startup, a fresh connection and
@@ -23,6 +24,11 @@ const refresh = createRefreshRunner({
   enrich: createEnrichRunner({ adapter: chromeStorageAdapter, ghGraphQL }), // Phase 6: opt-in, +1 GraphQL per real refresh
 });
 const handleRefreshMessage = createRefreshMessageHandler(refresh);
+
+// Phase 7: the one-time, user-started history baseline. Resumable, so every wake-up that could
+// follow a killed worker or a rate-limit pause simply calls resume() (a no-op when nothing is unfinished).
+const baseline = createBaselineRunner({ adapter: chromeStorageAdapter, getToken, ghGraphQL });
+const handleBaselineMessage = createBaselineMessageHandler(baseline);
 
 const logFailure = (e) => console.error("GITSTREAK background:", e);
 
@@ -44,7 +50,7 @@ const runner = createDeviceFlowRunner({
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id) return false; // only our own extension pages
 
-  const pending = handleRefreshMessage(msg);
+  const pending = handleRefreshMessage(msg) ?? handleBaselineMessage(msg);
   if (pending) {
     pending.then(sendResponse).catch((e) => {
       logFailure(e);
@@ -79,7 +85,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === ALARM_NAME) runner.pollOnce().catch(logFailure);
-  else if (alarm.name === REFRESH_ALARM) refresh.run({ reason: "alarm" }).catch(logFailure);
+  else if (alarm.name === REFRESH_ALARM) {
+    refresh.run({ reason: "alarm" }).catch(logFailure);
+    baseline.resume().catch(logFailure); // continues a paused or interrupted baseline
+  }
 });
 
 const arm = () => armRefreshAlarm(chrome.alarms).catch(logFailure);
@@ -87,6 +96,7 @@ chrome.runtime.onStartup.addListener(() => {
   runner.resume().catch(logFailure);
   arm();
   refresh.run({ reason: "startup" }).catch(logFailure); // honours the TTL: a no-op if data is recent
+  baseline.resume().catch(logFailure);
 });
 chrome.runtime.onInstalled.addListener(() => {
   runner.resume().catch(logFailure);
