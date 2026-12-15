@@ -286,6 +286,29 @@
 
       <p id="pg-about" class="pg-foot pg-about"></p>
     </div>
+
+    <div id="hist-card" class="glass-card pg-card" hidden>
+      <div class="pg-head">History</div>
+      <p id="hist-status" class="hint"></p>
+      <div id="hist-bar" class="pp-bar" role="progressbar" aria-label="Reading your GitHub history" aria-valuemin="0" hidden>
+        <span id="hist-fill"></span>
+      </div>
+      <div id="hist-facts" hidden>
+        <div class="pg-kv"><span>Account created</span><b id="hist-created"></b></div>
+        <div class="pg-kv"><span>First active day seen</span><b id="hist-first"></b></div>
+        <div class="pg-kv"><span>Active days · weeks</span><b id="hist-active"></b></div>
+        <div class="pg-kv"><span>Longest daily run</span><b id="hist-run"></b></div>
+        <div class="pg-kv"><span>Original repositories</span><b id="hist-repos"></b></div>
+        <div class="pg-kv"><span>Releases</span><b id="hist-releases"></b></div>
+      </div>
+      <ul id="hist-badges" class="hist-badges"></ul>
+      <p id="hist-coverage" class="pg-foot"></p>
+      <p id="hist-disclaimer" class="pg-foot"></p>
+      <div class="hist-actions">
+        <button id="hist-start" class="btn-ghost" type="button">Read my history</button>
+        <button id="hist-cancel" class="btn-ghost" type="button" hidden>Cancel</button>
+      </div>
+    </div>
   </section>
 
   <!-- ===================== SETTINGS (gear-toggled full swap) ===================== -->
