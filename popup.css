@@ -1256,3 +1256,11 @@ button { font-family: var(--font-sans); }
 .hist-badges small { display: block; color: var(--text-tertiary); font-size: 10.5px; }
 .hist-actions { display: flex; gap: 8px; margin-top: 10px; }
 .hist-actions .btn-ghost { flex: 1; }
+
+/* ---- Progress → Projects and definitions (Phase 8). Monochrome. ---- */
+.pg-defs summary { cursor: pointer; font-size: 11px; color: var(--text-secondary); list-style: none; }
+.pg-defs summary::-webkit-details-marker { display: none; }
+.pg-defs[open] summary { margin-bottom: 8px; color: var(--text-primary); }
+.pg-defs dt { font-size: 11px; font-weight: 600; color: var(--text-primary); margin-top: 8px; }
+.pg-defs dd { margin: 2px 0 0; font-size: 10.5px; line-height: 1.45; color: var(--text-tertiary); }
+.pg-defs dd b { font-weight: 600; color: var(--text-secondary); }
