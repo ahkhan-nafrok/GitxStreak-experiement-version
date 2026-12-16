@@ -5,6 +5,7 @@ import { makeAdapter } from "./helpers/memoryAdapter.mjs";
 import { GitHubAuthError, GitHubRateLimitError } from "../lib/github.js";
 import { createEnrichRunner } from "../lib/enrichRunner.js";
 import { createRefreshRunner, REFRESH_STATE_KEY } from "../lib/refreshRunner.js";
+import { MEMORY_KEY, validateMemory } from "../lib/repoMemory.js";
 import { DETAIL_KEY, ENRICH_QUERY, validateDetail } from "../lib/activityDetail.js";
 import { PULSE_CACHE_KEY } from "../lib/accountData.js";
 import { clearAccountData } from "../lib/accountData.js";
@@ -191,6 +192,38 @@ await test("END TO END: enrichment on → the same refresh pays the tracked-upda
   await w.runner.run({ reason: "manual" });
   const keys = (await createProgressionStore(w.adapter).getState()).ledger.map((e) => e.key);
   assert.equal(keys.filter((k) => k === `tracked-update:${TODAY}`).length, 1);
+});
+
+await test("OBSERVATION RECORD: tracked repos get an id-and-dates record; a second run in the same window keeps it continuous; no name is stored", async () => {
+  const w = await world();
+  await w.runner.run({ reason: "manual" });
+  w.adapter._store[REFRESH_STATE_KEY] = undefined; delete w.adapter._store[PULSE_CACHE_KEY];
+  w.ms += 3 * 3_600_000;
+  await w.runner.run({ reason: "manual" });
+  const m = w.adapter._store[MEMORY_KEY];
+  assert.equal(validateMemory(m), null);
+  assert.deepEqual(Object.keys(m.records), ["R_a"]);
+  assert.deepEqual(m.records.R_a, { observedFromKey: "2026-07-02", observedThroughKey: "2026-07-15", lastActiveKey: "2026-07-15" });
+  assert.ok(!JSON.stringify(m).toLowerCase().includes("alpha"), "no repository name in the record");
+});
+
+await test("OBSERVATION RECORD: untracked repos seen in the activity are never recorded", async () => {
+  const w = await world({ track: [] });
+  await w.runner.run({ reason: "manual" });
+  assert.deepEqual(w.adapter._store[MEMORY_KEY].records, {});
+});
+
+await test("OBSERVATION RECORD: switching repo activity off deletes it; disconnect wipes it", async () => {
+  const w = await world();
+  await w.runner.run({ reason: "manual" });
+  assert.ok(w.adapter._store[MEMORY_KEY]);
+  await createProgressionStore(w.adapter).setConfig({ enrichmentEnabled: false }, { todayKey: TODAY });
+  delete w.adapter._store[PULSE_CACHE_KEY]; w.ms += 3 * 3_600_000;
+  await w.runner.run({ reason: "manual" });
+  assert.equal(w.adapter._store[MEMORY_KEY], null);
+  w.adapter._store[MEMORY_KEY] = { x: 1 };
+  await clearAccountData(w.adapter);
+  assert.equal(w.adapter._store[MEMORY_KEY], null);
 });
 
 console.log(`\n${passed} passed, ${failed} failed.`);
