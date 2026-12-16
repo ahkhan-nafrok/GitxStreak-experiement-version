@@ -9,6 +9,11 @@
 import { chromeStorageAdapter } from "./lib/storageAdapter.js";
 import { createProgressionStore, PROGRESSION_KEY, CONFIG_KEY } from "./lib/progression/store.js";
 import { progressMetrics } from "./lib/progression/metrics.js";
+import { metricList } from "./lib/progression/metricContract.js";
+import { projectActivity } from "./lib/progression/projectActivity.js";
+import { createProjectStore } from "./lib/projectStore.js";
+import { DETAIL_KEY, detailFor } from "./lib/activityDetail.js";
+import { MEMORY_KEY, memoryFor } from "./lib/repoMemory.js";
 import { PULSE_CACHE_KEY, cacheBelongsTo } from "./lib/accountData.js";
 import { getConnectionId } from "./lib/authState.js";
 import { getToken } from "./lib/tokenVault.js";
@@ -50,6 +55,10 @@ export function initProgressView(adapter = chromeStorageAdapter) {
   const seriesNote = byId("pg-series-note");
   const windows = byId("pg-windows");
   const about = byId("pg-about");
+  const projStatus = byId("pg-proj-status");
+  const projList = byId("pg-proj-list");
+  const projFoot = byId("pg-proj-foot");
+  const defsList = byId("pg-defs-list");
 
   let seq = 0; // a newer render() makes an in-flight one drop its result
 
@@ -113,6 +122,38 @@ export function initProgressView(adapter = chromeStorageAdapter) {
       .join("");
   }
 
+  const PROJ_STATUS = {
+    "no-projects": "Track a project in the Projects tab to see its activity here.",
+    off: "Turn on Repo-aware XP (beta) in Settings to see per-project activity.",
+    waiting: "Waiting for the next refresh to read repository activity.",
+  };
+
+  function paintProjects(view) {
+    projList.innerHTML = "";
+    projFoot.textContent = "";
+    if (view.state !== "ready") {
+      projStatus.textContent = PROJ_STATUS[view.state] ?? "";
+      return;
+    }
+    const days = view.windowDays ?? 14;
+    projStatus.textContent = view.mostActive
+      ? `Most active: ${view.mostActive.label}, ${plural(view.mostActive.commits, "commit")} on ${plural(view.mostActive.activeDays, "day")} in the last ${days} days.`
+      : `No observed activity in the last ${days} days.`;
+    projList.innerHTML = view.rows
+      .map((r) => `<li><span title="${escapeHtml(r.label)}">${escapeHtml(r.label)}</span><span>${r.commits > 0 ? plural(r.commits, "commit") : escapeHtml(r.note)}</span></li>`)
+      .join("") + (view.hiddenRows ? `<li><span>+ ${view.hiddenRows} more tracked</span><span></span></li>` : "");
+    projFoot.textContent = "Commits GitHub attributes to you. This is what we observed, not a measure of effort or quality.";
+  }
+
+  function paintDefinitions() {
+    defsList.innerHTML = metricList()
+      .map((m) => {
+        const rate = m.kind === "rate" ? ` <b>Counted as</b> ${escapeHtml(m.numerator)} out of ${escapeHtml(m.denominator)}.` : "";
+        return `<dt>${escapeHtml(m.label)}</dt><dd>${escapeHtml(m.definition)} <b>Range</b> ${escapeHtml(m.range)}. <b>Source</b> ${escapeHtml(m.source)}.${rate}</dd>`;
+      })
+      .join("");
+  }
+
   function paintAbout(snap) {
     const bits = [];
     if (snap.about?.trackingStartKey) bits.push(`Tracking since ${longDate(snap.about.trackingStartKey)}`);
@@ -138,6 +179,19 @@ export function initProgressView(adapter = chromeStorageAdapter) {
       paintConsistency(snap, m);
       paintWindows(m);
       paintAbout(snap);
+      paintDefinitions();
+      const got = await adapter.get([DETAIL_KEY, MEMORY_KEY]);
+      const projects = await createProjectStore(adapter).list();
+      if (mine !== seq) return;
+      const connectionId = await getConnectionId(adapter);
+      paintProjects(projectActivity({
+        projects,
+        detail: detailFor(got[DETAIL_KEY] || null, connectionId),
+        memory: memoryFor(got[MEMORY_KEY] || null, cache.viewerId, connectionId),
+        enabled: !!snap.config?.enrichmentEnabled,
+        todayKey: cache.asOfDateKey,
+      }));
+      if (mine !== seq) return;
       empty.hidden = true;
       body.hidden = false;
     } catch (e) {
@@ -148,7 +202,7 @@ export function initProgressView(adapter = chromeStorageAdapter) {
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area && area !== "local") return;
-    if (changes[PULSE_CACHE_KEY] || changes[PROGRESSION_KEY] || changes[CONFIG_KEY]) render();
+    if (changes[PULSE_CACHE_KEY] || changes[PROGRESSION_KEY] || changes[CONFIG_KEY] || changes[DETAIL_KEY] || changes[MEMORY_KEY] || changes.projects) render();
   });
   for (const evt of ["gitstreak:token-saved", "gitstreak:disconnected", "gitstreak:auth-changed"]) {
     window.addEventListener(evt, render);
