@@ -16,6 +16,10 @@ const { getConnectionId } = await import("../lib/authState.js");
 const { createProgressionStore, CONFIG_KEY } = await import("../lib/progression/store.js");
 const { PULSE_CACHE_KEY, PULSE_CACHE_SCHEMA } = await import("../lib/accountData.js");
 const { addDays } = await import("../lib/progression/dateKeys.js");
+const { createProjectStore } = await import("../lib/projectStore.js");
+const { DETAIL_KEY, DETAIL_SCHEMA } = await import("../lib/activityDetail.js");
+const { MEMORY_KEY, MEMORY_SCHEMA } = await import("../lib/repoMemory.js");
+const { METRICS } = await import("../lib/progression/metricContract.js");
 
 let passed = 0, failed = 0;
 async function test(name, fn) {
@@ -151,6 +155,63 @@ await test("dynamic text is escaped: a hostile ledger reason cannot inject marku
   await adapter.set({ gsProgression: st });
   await waitFor(() => /&lt;img/.test(w.el("pg-recent").innerHTML), "hostile entry rendered, escaped");
   assert.ok(!/<img/.test(w.el("pg-recent").innerHTML));
+});
+
+
+async function withProjects({ enabled, detail = true, memory = false, link = true } = {}) {
+  const w = await boot();
+  const cid = await getConnectionId(adapter);
+  const ps = createProjectStore(adapter);
+  await ps.create("alpha", "alpha", "me/alpha");
+  await ps.create("beta", "beta", "me/beta");
+  if (link) await ps.linkRepoIds([{ id: "alpha", repoId: "R_alpha1" }, { id: "beta", repoId: "R_beta22" }]);
+  await createProgressionStore(adapter).setConfig({ enrichmentEnabled: enabled }, { todayKey: TODAY });
+  if (detail) await adapter.set({ [DETAIL_KEY]: { schemaVersion: DETAIL_SCHEMA, connectionId: cid, viewerId: "u1", asOfDateKey: TODAY, fetchedAt: new Date(NOW).toISOString(), window: { fromKey: addDays(TODAY, -13), toKey: addDays(TODAY, 1) }, repos: { R_alpha1: { name: "me/alpha", priv: false, fork: false }, R_beta22: { name: null, priv: true, fork: false } }, units: [{ d: addDays(TODAY, -1), r: "R_alpha1", c: 2, p: 0, v: 0, i: 0 }, { d: TODAY, r: "R_alpha1", c: 1, p: 0, v: 0, i: 0 }, { d: addDays(TODAY, -2), r: "R_beta22", c: 1, p: 0, v: 0, i: 0 }], coverage: { state: "verified", listedCommits: 4, totalCommits: 4, restricted: 0, reasons: [] } } });
+  if (memory) await adapter.set({ [MEMORY_KEY]: { schemaVersion: MEMORY_SCHEMA, connectionId: cid, viewerId: "u1", updatedAt: "x", records: { R_alpha1: { observedFromKey: addDays(TODAY, -13), observedThroughKey: TODAY, lastActiveKey: TODAY }, R_beta22: { observedFromKey: addDays(TODAY, -13), observedThroughKey: TODAY, lastActiveKey: addDays(TODAY, -2) } } } });
+  await settle(40);
+  w.world = w;
+  return w;
+}
+
+await test("Projects card, repo activity OFF: explains how to turn it on, no rows, no zeros", async () => {
+  const w = await withProjects({ enabled: false, detail: false });
+  assert.match(w.el("pg-proj-status").textContent, /Turn on Repo-aware XP/);
+  assert.equal(w.el("pg-proj-list").innerHTML, "");
+});
+
+await test("Projects card, ON but nothing read yet: says it is waiting for the next refresh", async () => {
+  const w = await withProjects({ enabled: true, detail: false });
+  assert.match(w.el("pg-proj-status").textContent, /Waiting for the next refresh/);
+});
+
+await test("Projects card, ON with data: names the most active tracked repo by observed commits and lists each project", async () => {
+  const w = await withProjects({ enabled: true, memory: true });
+  assert.equal(w.el("pg-proj-status").textContent, "Most active: alpha, 3 commits on 2 days in the last 14 days.");
+  const rows = w.el("pg-proj-list").innerHTML;
+  assert.match(rows, /alpha[\s\S]*3 commits/);
+  assert.match(rows, /beta[\s\S]*1 commit</);
+  assert.match(w.el("pg-proj-foot").textContent, /not a measure of effort or quality/);
+});
+
+await test("Projects card, unmatched project: says it is not matched yet instead of showing zero activity", async () => {
+  const w = await withProjects({ enabled: true, link: false });
+  assert.match(w.el("pg-proj-list").innerHTML, /Not matched to GitHub yet/);
+  assert.match(w.el("pg-proj-status").textContent, /No observed activity in the last 14 days/);
+});
+
+await test("Projects card repaints when repo activity arrives in storage (no popup reopen)", async () => {
+  const w = await withProjects({ enabled: true, detail: false });
+  assert.match(w.el("pg-proj-status").textContent, /Waiting/);
+  const cid = await getConnectionId(adapter);
+  await adapter.set({ [DETAIL_KEY]: { schemaVersion: DETAIL_SCHEMA, connectionId: cid, viewerId: "u1", asOfDateKey: TODAY, fetchedAt: new Date(NOW).toISOString(), window: { fromKey: addDays(TODAY, -13), toKey: addDays(TODAY, 1) }, repos: { R_alpha1: { name: "me/alpha", priv: false, fork: false } }, units: [{ d: TODAY, r: "R_alpha1", c: 1, p: 0, v: 0, i: 0 }], coverage: { state: "verified", listedCommits: 1, totalCommits: 1, restricted: 0, reasons: [] } } });
+  await waitFor(() => /Most active: alpha/.test(w.el("pg-proj-status").textContent), "repaint");
+});
+
+await test("About these numbers: one definition per registered metric, rendered from the contract", async () => {
+  const w = await boot();
+  const html = w.el("pg-defs-list").innerHTML;
+  for (const m of Object.values(METRICS)) assert.ok(html.includes(m.label.replace(/&/g, "&amp;")), m.id);
+  assert.match(html, /Counted as/, "rates show numerator and denominator");
 });
 
 await test("popup.html declares every id the view uses and the new tab button", async () => {
