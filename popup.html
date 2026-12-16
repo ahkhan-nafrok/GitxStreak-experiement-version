@@ -250,7 +250,7 @@
       <p id="pg-empty-text" class="hint"></p>
     </div>
     <div id="pg-body" hidden>
-      <div class="glass-card pg-card">
+      <div class="glass-card pg-card" data-metric="level-xp">
         <div class="pg-head">Level &amp; XP</div>
         <div class="pp-row">
           <span id="pg-level" class="pp-strong" title="A GITSTREAK level, not a skill rating"></span>
@@ -265,29 +265,36 @@
 
       <div class="glass-card pg-card">
         <div class="pg-head">Consistency</div>
-        <div class="pg-kv"><span>This week</span><b id="pg-week"></b></div>
-        <div class="pg-kv"><span>Weekly streak</span><b id="pg-weekly-streak"></b></div>
-        <div class="pg-kv" id="pg-daily-row" hidden><span>Daily streak</span><b id="pg-daily-streak"></b></div>
-        <div class="pg-kv"><span>Goal met, last 12 weeks</span><b id="pg-completion"></b></div>
-        <div id="pg-series" class="pg-series" role="img"></div>
+        <div class="pg-kv" data-metric="week-progress"><span>This week</span><b id="pg-week"></b></div>
+        <div class="pg-kv" data-metric="weekly-streak"><span>Weekly streak</span><b id="pg-weekly-streak"></b></div>
+        <div class="pg-kv" id="pg-daily-row" data-metric="daily-streak" hidden><span>Daily streak</span><b id="pg-daily-streak"></b></div>
+        <div class="pg-kv" data-metric="goal-rate"><span>Goal met, last 12 weeks</span><b id="pg-completion"></b></div>
+        <div id="pg-series" class="pg-series" role="img" data-metric="weekly-series"></div>
         <p id="pg-series-note" class="pg-foot"></p>
       </div>
 
-      <div class="glass-card pg-card">
+      <div class="glass-card pg-card" data-metric="activity-windows">
         <div class="pg-head">Activity</div>
         <div id="pg-windows" class="pg-windows"></div>
         <p class="pg-foot">Contributions as GitHub counts them. Trends compare with the period just before.</p>
       </div>
 
-      <div class="glass-card pg-card">
-        <div class="pg-head">Coming later</div>
-        <p class="pg-foot">Impact, craft and collaboration signals are not measured yet. They will appear here when they are real, never as placeholder zeros.</p>
+      <div id="pg-proj-card" class="glass-card pg-card" data-metric="repo-commits repo-quiet">
+        <div class="pg-head">Projects</div>
+        <p id="pg-proj-status" class="hint"></p>
+        <ul id="pg-proj-list" class="pg-list"></ul>
+        <p id="pg-proj-foot" class="pg-foot"></p>
       </div>
+
+      <details id="pg-defs" class="glass-card pg-card pg-defs">
+        <summary>About these numbers</summary>
+        <dl id="pg-defs-list"></dl>
+      </details>
 
       <p id="pg-about" class="pg-foot pg-about"></p>
     </div>
 
-    <div id="hist-card" class="glass-card pg-card" hidden>
+    <div id="hist-card" class="glass-card pg-card" data-metric="history-facts" hidden>
       <div class="pg-head">History</div>
       <p id="hist-status" class="hint"></p>
       <div id="hist-bar" class="pp-bar" role="progressbar" aria-label="Reading your GitHub history" aria-valuemin="0" hidden>
