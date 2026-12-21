@@ -25,9 +25,9 @@ const tracked = (over = {}) => [{ repoId: "R_a", sinceKey: null, ...over }];
 const activity = (days) => ({ days });
 const keysOf = (awards) => awards.filter((a) => a.ruleId === "tracked-update").map((a) => a.key);
 
-await test("rule shape: +5, building, v3, and RULES_VERSION moved with it", () => {
+await test("rule shape: +5, building, introduced in v3 (RULES_VERSION has moved on since)", () => {
   assert.deepEqual([RULES["tracked-update"].amount, RULES["tracked-update"].category, RULES["tracked-update"].since], [5, "building", 3]);
-  assert.equal(RULES_VERSION, 3);
+  assert.ok(RULES_VERSION >= 3);
 });
 
 await test("a commit to a tracked repo on an active day pays once for that day", () => {

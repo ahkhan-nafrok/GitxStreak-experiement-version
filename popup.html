@@ -34,6 +34,10 @@
         <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
         Progress
       </button>
+      <button class="tab-btn" data-tab="challenges" role="tab" aria-selected="false" title="Challenges">
+        <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v2M21 12h-2"/></svg>
+        Goals
+      </button>
     </div>
     <span id="settings-nav-label" class="settings-nav-label" hidden>Settings</span>
     <button id="settings-toggle-btn" class="settings-toggle-btn" type="button" aria-label="Settings" title="Settings">
@@ -319,6 +323,77 @@
   </section>
 
   <!-- ===================== SETTINGS (gear-toggled full swap) ===================== -->
+  <section id="tab-challenges" class="tab-panel">
+    <div id="ch-empty" class="glass-card pg-card" hidden>
+      <p id="ch-empty-text" class="hint"></p>
+    </div>
+    <div id="ch-body" hidden>
+      <div class="glass-card pg-card">
+        <div class="pg-head">Active</div>
+        <p id="ch-active-empty" class="hint"></p>
+        <ul id="ch-active" class="ch-list">
+        <li id="ch-a0" class="ch-card" hidden>
+          <div class="ch-top"><b id="ch-a0-title"></b><span id="ch-a0-badge" class="ch-badge"></span></div>
+          <p id="ch-a0-goal" class="ch-goal"></p>
+          <div class="pp-bar" id="ch-a0-bar"><span id="ch-a0-fill"></span></div>
+          <div class="pg-kv"><span id="ch-a0-progress"></span><span id="ch-a0-left"></span></div>
+          <p id="ch-a0-counts" class="pg-foot"></p>
+          <p id="ch-a0-reward" class="pg-foot"></p>
+          <div class="hist-actions">
+            <button id="ch-a0-done" class="btn-ghost" type="button" hidden>Mark done</button>
+            <button id="ch-a0-cancel" class="btn-ghost" type="button">Cancel</button>
+          </div>
+        </li>
+        <li id="ch-a1" class="ch-card" hidden>
+          <div class="ch-top"><b id="ch-a1-title"></b><span id="ch-a1-badge" class="ch-badge"></span></div>
+          <p id="ch-a1-goal" class="ch-goal"></p>
+          <div class="pp-bar" id="ch-a1-bar"><span id="ch-a1-fill"></span></div>
+          <div class="pg-kv"><span id="ch-a1-progress"></span><span id="ch-a1-left"></span></div>
+          <p id="ch-a1-counts" class="pg-foot"></p>
+          <p id="ch-a1-reward" class="pg-foot"></p>
+          <div class="hist-actions">
+            <button id="ch-a1-done" class="btn-ghost" type="button" hidden>Mark done</button>
+            <button id="ch-a1-cancel" class="btn-ghost" type="button">Cancel</button>
+          </div>
+        </li>
+        </ul>
+      </div>
+
+      <div class="glass-card pg-card">
+        <div class="pg-head">Start a challenge</div>
+        <p class="hint">Voluntary and bounded. Only activity from the day you start counts. Cancelling is free and never removes XP.</p>
+        <div class="ch-group">
+          <div class="pg-foot">Activity, counted from your GitHub calendar</div>
+          <button id="ch-start-a5in7" class="btn-ghost ch-start" type="button"></button>
+          <button id="ch-start-a12in20" class="btn-ghost ch-start" type="button"></button>
+          <button id="ch-start-a20in30" class="btn-ghost ch-start" type="button"></button>
+        </div>
+        <div class="ch-group">
+          <div class="pg-foot">On one tracked project</div>
+          <select id="ch-repo" aria-label="Tracked project"></select>
+          <button id="ch-start-p3in7" class="btn-ghost ch-start" type="button"></button>
+          <button id="ch-start-p5in14" class="btn-ghost ch-start" type="button"></button>
+        </div>
+        <div class="ch-group">
+          <div class="pg-foot">Personal goal (self-reported, no XP)</div>
+          <input id="ch-title" type="text" maxlength="60" placeholder="e.g. Ship the settings page" aria-label="Personal goal" />
+          <select id="ch-window" aria-label="Days to finish">
+            <option value="s7">7 days</option>
+            <option value="s14">14 days</option>
+            <option value="s30">30 days</option>
+          </select>
+          <button id="ch-start-personal" class="btn-ghost ch-start" type="button">Start personal goal</button>
+        </div>
+        <p id="ch-status" class="hint"></p>
+      </div>
+
+      <div class="glass-card pg-card">
+        <div class="pg-head">History</div>
+        <ul id="ch-history" class="pg-list"></ul>
+      </div>
+    </div>
+  </section>
+
   <section id="tab-settings" class="tab-panel">
     <div id="settings-token-card" class="glass-card">
       <!-- Intro banner: only shown while disconnected. Copy differs

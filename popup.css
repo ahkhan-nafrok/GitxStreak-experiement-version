@@ -1264,3 +1264,15 @@ button { font-family: var(--font-sans); }
 .pg-defs dt { font-size: 11px; font-weight: 600; color: var(--text-primary); margin-top: 8px; }
 .pg-defs dd { margin: 2px 0 0; font-size: 10.5px; line-height: 1.45; color: var(--text-tertiary); }
 .pg-defs dd b { font-weight: 600; color: var(--text-secondary); }
+
+/* ---- Challenges tab (Phase 9). Monochrome; the only accent is the existing ember. ---- */
+.ch-list { list-style: none; margin: 0; padding: 0; }
+.ch-card { padding: 10px 0; border-top: 1px solid var(--glass-border); }
+.ch-card:first-child { border-top: 0; padding-top: 0; }
+.ch-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12px; color: var(--text-primary); }
+.ch-badge { font-size: 10px; color: var(--text-tertiary); }
+.ch-goal { margin: 4px 0 6px; font-size: 12px; color: var(--text-secondary); }
+.ch-group { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.ch-group .ch-start { text-align: left; }
+.ch-group input, .ch-group select { width: 100%; box-sizing: border-box; background: transparent; color: var(--text-primary); border: 1px solid var(--glass-border); border-radius: 8px; padding: 7px 9px; font: inherit; font-size: 12px; }
+.ch-start:disabled { opacity: 0.45; cursor: not-allowed; }
