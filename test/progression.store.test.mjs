@@ -405,20 +405,20 @@ await test("v1 -> current: old entries untouched, active-day pays only from the 
   assert.deepEqual(r.newAwards.map((x) => x.key), ["weekly-target:2026-W02", `active-day:${upgrade}`]);
   const st = await s.getState();
   assert.deepEqual(st.ledger[0], v1State().ledger[0]);
-  assert.deepEqual([st.rulesVersion, st.ruleStart], [3, { "active-day": upgrade, "tracked-update": upgrade }]);
+  assert.deepEqual([st.rulesVersion, st.ruleStart], [4, { "active-day": upgrade, "tracked-update": upgrade, "challenge-complete": upgrade }]);
   assert.deepEqual(st.highWater, { weekly: { 3: 8 }, daily: 18 });
   assert.deepEqual((await run(s, { dayMap: map, todayKey: addDays(upgrade, 1) })).newAwards, []);
   assert.equal((await s.getState()).ruleStart["active-day"], upgrade, "the start date never moves");
 });
 
-await test("v2 -> v3: only the new rule gets a start day; active-day's earlier start is kept; old entries untouched", async () => {
+await test("v2 -> current: only the new rules get a start day; active-day's earlier start is kept; old entries untouched", async () => {
   const a = makeAdapter(); const s = createProgressionStore(a);
   const v2 = { ...v1State(), rulesVersion: 2, ruleStart: { "active-day": D0 } };
   a._store[PROGRESSION_KEY] = v2;
   const upgrade = addDays(D0, 5);
   await run(s, { dayMap: days(...W(0, [0, 1])), todayKey: upgrade });
   const st = await s.getState();
-  assert.deepEqual([st.rulesVersion, st.ruleStart], [3, { "active-day": D0, "tracked-update": upgrade }]);
+  assert.deepEqual([st.rulesVersion, st.ruleStart], [4, { "active-day": D0, "tracked-update": upgrade, "challenge-complete": upgrade }]);
   assert.deepEqual(st.ledger[0], v2.ledger[0]);
 });
 
