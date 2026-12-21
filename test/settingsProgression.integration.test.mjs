@@ -64,7 +64,7 @@ await test("nothing tracked yet: says tracking starts with Pulse, goal shows the
 await test("a tracked account shows level, XP, start date, rules version and that XP stays after disconnect", async () => {
   const w = await boot();
   assert.match(w.el("sp-summary").textContent, /^Level 1 · \d+ XP$/);
-  assert.equal(w.el("sp-about").textContent, "Tracking since 9 Jul 2026 · scoring rules v3 · days follow GitHub (UTC). Your XP stays on this device if you disconnect.");
+  assert.equal(w.el("sp-about").textContent, "Tracking since 9 Jul 2026 · scoring rules v4 · days follow GitHub (UTC). Your XP stays on this device if you disconnect.");
 });
 
 await test("goal stepper: saves each change, clamps at 1 and 7, and explains that it starts next Monday", async () => {
